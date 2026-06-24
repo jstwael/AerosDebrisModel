@@ -1,10 +1,9 @@
 import * as Cesium from 'cesium';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import './style.css';
+import { loadTleFile } from './tle-parser';
 
-// Phase 1: static Earth — no Ion token needed.
-// Bundled Natural Earth II imagery is served by vite-plugin-cesium.
-// To add Bing/Ion imagery in a later phase, set Ion.defaultAccessToken here.
+// No Ion token needed — using bundled Natural Earth II imagery.
 Cesium.Ion.defaultAccessToken = '';
 
 async function init(): Promise<void> {
@@ -27,10 +26,14 @@ async function init(): Promise<void> {
     selectionIndicator: false,
   });
 
-  // Start with a slightly elevated view showing the full globe
   viewer.camera.setView({
     destination: Cesium.Cartesian3.fromDegrees(0.0, 20.0, 25_000_000),
   });
+
+  // Phase 2: load + parse Cosmos 1408 TLE data
+  const cosmos1408 = await loadTleFile('/data/cosmos-1408-debris.txt');
+  console.log(`Cosmos 1408: ${cosmos1408.length} tracked objects`);
+  console.table(cosmos1408.map((r) => ({ name: r.name, catNum: r.line1.slice(2, 7).trim() })));
 }
 
 init().catch(console.error);
