@@ -174,10 +174,23 @@ async function init(): Promise<void> {
   // latest so we never build a backlog.
   let busy = false;
   let pending: Date | null = null;
+  let lastSimMs = NaN; // sim time we last propagated — skip if unchanged (paused)
+  let lastPropMs = 0; // real-time clock of last propagation — for throttling
+  // Cap propagation to ~25 Hz; the globe still renders at 60 fps in between.
+  // Decoupling propagation from render rate is what keeps the cost flat as the
+  // object count grows.
+  const PROP_INTERVAL_MS = 40;
+
   async function update(time: Date): Promise<void> {
     busy = true;
+    lastSimMs = time.getTime();
+    const t0 = performance.now();
     const positions = await propagator.tick(time);
     applyPositions(positions);
+    if (import.meta.env.DEV) {
+      (globalThis as unknown as { __tickMs?: number }).__tickMs =
+        Math.round(performance.now() - t0);
+    }
     busy = false;
     if (pending) {
       const next = pending;
@@ -200,10 +213,18 @@ async function init(): Promise<void> {
 
   viewer.clock.onTick.addEventListener((clock) => {
     const time = Cesium.JulianDate.toDate(clock.currentTime);
+    const simMs = time.getTime();
+
     if (busy) {
-      pending = time;
+      pending = time; // worker mid-flight: remember the latest target
       return;
     }
+    // Clock paused or hasn't advanced since the last propagation → nothing to do.
+    if (simMs === lastSimMs) return;
+    // Throttle: don't propagate more often than PROP_INTERVAL_MS of real time.
+    if (performance.now() - lastPropMs < PROP_INTERVAL_MS) return;
+
+    lastPropMs = performance.now();
     void update(time);
   });
 
