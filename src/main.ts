@@ -35,10 +35,21 @@ async function init(): Promise<void> {
     destination: Cesium.Cartesian3.fromDegrees(0.0, 20.0, 25_000_000),
   });
 
-  // Dev-only: expose the viewer so a frame can be force-rendered/captured even
-  // when the tab is backgrounded (browsers throttle requestAnimationFrame —
-  // which drives Cesium's render loop — so automated screenshots of a hidden
-  // tab otherwise come back black). Not shipped in production builds.
+  // Cesium's built-in render loop runs on requestAnimationFrame, which browsers
+  // throttle to ~0 fps whenever the page reports `document.hidden`. Some
+  // embedded preview panes report the page as hidden even while it's visible on
+  // screen — leaving the globe black. Keep Cesium's loop for the smooth visible
+  // case, but add a low-rate timer fallback that paints while hidden. setTimeout
+  // (unlike rAF) keeps firing in the background, so the globe always shows.
+  const FALLBACK_RENDER_MS = 200;
+  setInterval(() => {
+    if (document.hidden) {
+      viewer.resize();
+      viewer.render();
+    }
+  }, FALLBACK_RENDER_MS);
+
+  // Dev-only: expose the viewer for debugging / manual frame capture.
   if (import.meta.env.DEV) {
     (globalThis as unknown as { viewer: Cesium.Viewer }).viewer = viewer;
   }
