@@ -35,6 +35,14 @@ async function init(): Promise<void> {
     destination: Cesium.Cartesian3.fromDegrees(0.0, 20.0, 25_000_000),
   });
 
+  // Dev-only: expose the viewer so a frame can be force-rendered/captured even
+  // when the tab is backgrounded (browsers throttle requestAnimationFrame —
+  // which drives Cesium's render loop — so automated screenshots of a hidden
+  // tab otherwise come back black). Not shipped in production builds.
+  if (import.meta.env.DEV) {
+    (globalThis as unknown as { viewer: Cesium.Viewer }).viewer = viewer;
+  }
+
   const propagator = new Propagator();
   const now = new Date();
 
