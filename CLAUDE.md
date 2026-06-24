@@ -7,18 +7,28 @@ This is an **educational / portfolio project**, not an operational tracking
 tool. Favor "finishable and impressive" over "maximally accurate."
 
 ## Hard scope (do not expand without being asked)
+> **Scope expanded 2026-06-24 (after Phase 8):** the project now visualizes the
+> **full trackable catalog (~28k objects)**, not just the four clouds. The
+> original four-cloud MVP (Phases 1–7) is complete and stays as a highlighted
+> layer. The expansion is broken into Phases 8.1–8.5 (see build order).
+
 **In scope:**
-- Four debris clouds only: Cosmos 1408, Fengyun-1C, Iridium 33, Cosmos 2251.
+- The **full trackable on-orbit catalog** (~28k objects: payloads, rocket
+  bodies, debris), animated on the 3D globe, **colored by object type**.
+- The **four named debris events** (Cosmos 1408, Fengyun-1C, Iridium 33,
+  Cosmos 2251) kept as a **highlighted layer** with per-event info cards and a
+  highlight toggle.
 - The ISS (catalog 25544) as a single recognizable reference object.
-- One animated 3D globe (the hero view).
-- One 2D panel: a histogram of object count vs. altitude band.
-- A short info card per debris event.
+- A **filter system**: by object type (payload / rocket body / debris), orbit
+  regime (LEO/MEO/GEO/HEO), and the named events.
+- **On-demand charts**: panels hidden by default, revealed via toolbar buttons.
+  Several graphs (altitude histogram + by-type / by-regime / others).
+- A **clean, minimal UI**: unobstructed globe by default; panels open on click.
 
 **Explicitly OUT of scope (do not build these):**
-- The full ~25,000-object catalog. Just the four clouds + ISS.
 - Pairwise conjunction / close-approach screening (O(n²), too fiddly for the timeline).
-- A backend, database, or scheduled data refresh. Data is fetched once into a static file.
-- 2D ground-track maps. The altitude histogram is the only 2D view.
+- A backend, database, or scheduled data refresh. Data is fetched once into static files.
+- 2D ground-track maps. Charts are the only 2D views.
 - User accounts, settings persistence, or any auth.
 
 ## Tech stack (keep it boring on purpose)
@@ -29,31 +39,31 @@ tool. Favor "finishable and impressive" over "maximally accurate."
 - Deployed as a **static site** (Netlify / Vercel / GitHub Pages).
 
 ## Data source
-CelesTrak GP query API. Fetch **once** with a small script, save the result as a
-static file in the repo (e.g. `public/data/<group>.txt`). Do NOT fetch from the
-browser on page load, and do NOT poll repeatedly — respect CelesTrak's bandwidth.
+CelesTrak GP query API. Fetch **once** with a small script, save the result as
+static files in the repo. Do NOT fetch from the browser on page load, and do NOT
+poll repeatedly — respect CelesTrak's bandwidth.
 
-Endpoint pattern:
+**Full catalog → OMM/JSON, not TLE.** For the four-cloud MVP we used TLE
+(`twoline2satrec`). The full catalog includes objects with 6+ digit catalog
+numbers, which **cannot be represented in TLE** — and CelesTrak retires 5-digit
+TLE catalog numbers ~2026-07-20 anyway. So the full-catalog pipeline (Phase 8.1)
+uses **OMM JSON** via satellite.js's `json2satrec(omm)`. Endpoint:
 ```
-https://celestrak.org/NORAD/elements/gp.php?GROUP=<group>&FORMAT=TLE
+https://celestrak.org/NORAD/elements/gp.php?GROUP=<group>&FORMAT=JSON
 ```
-
-Groups to fetch:
-- `cosmos-1408-debris`
-- `fengyun-1c-debris`
-- `iridium-33-debris`
-- `cosmos-2251-debris`
-- `stations`  (for the ISS, catalog 25544)
-
+Fetch the largest free set available (the original four debris groups + the
+broad active/debris/rocket-body groups needed to approximate the full catalog).
 If a query returns `No GP data found`, the group slug is wrong — check the
 current names at https://celestrak.org/NORAD/elements/ before changing code.
 
-**Format note:** We use TLE format because every current debris object has a
-5-digit catalog number, and TLE is satellite.js's most reliable input path via
-`twoline2satrec(line1, line2)`. Known limitation to record in the README:
-CelesTrak is retiring 5-digit catalog numbers around 2026-07-20; after that,
-new objects (100000+) cannot be represented in TLE and would need OMM/JSON.
-This is out of scope for this project — note it, don't solve it.
+**Object classification → SATCAT.** OMM does not carry object type / country /
+launch date. Fetch the CelesTrak **SATCAT** (`satcat.csv` or SATCAT API) and
+join on `NORAD_CAT_ID` to classify each object (PAYLOAD / ROCKET BODY / DEBRIS /
+UNKNOWN) and derive country + launch year for the charts. Name heuristics
+(`DEB` → debris, `R/B` → rocket body) are a fallback only.
+
+The original four-cloud TLE files in `public/data/*.txt` remain for the
+highlighted named-event layer.
 
 ## Propagation pipeline (the correctness-critical part)
 For each object, per animation tick:
@@ -75,10 +85,17 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 
 ## Performance rules
 - Render objects with Cesium's **`PointPrimitiveCollection`**, not one entity per object.
-- Run all propagation in the **Web Worker**; post positions back to the main thread.
-- Target: smooth animation of ~a few thousand points. Profile with the full set early.
+  Group points into a few collections (by object type) so a type toggle is one
+  `collection.show`, and color is set per collection.
+- Run propagation in **Web Workers**; for the full catalog **shard across N
+  workers** (parallel slices) and post transferable `Float64Array`s back.
+- **Decouple propagation from render**: cap propagation rate (~25 Hz), skip
+  while paused, render at 60 fps regardless. (Established in Phase 8.)
+- Baseline: ~21 ms/tick for 2,615 objects single-worker. Full catalog (~28k,
+  ~11×) needs multi-worker + possibly LOD/decimation when zoomed out.
 
-## Build order (9-day plan — current phase tracked here)
+## Build order (current phase tracked here)
+**Four-cloud MVP (complete):**
 1. Scaffold Vite + Cesium; render a static Earth. Git init.
 2. Fetch + save Cosmos 1408 TLE data as a static file; parse it.
 3. SGP4 in a Web Worker; render Cosmos 1408 as static points; **validate ISS**.
@@ -86,10 +103,32 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 5. Wire up Cesium's clock so orbits animate.  ← key milestone
 6. Altitude-histogram panel + "most congested shell" callout (expect ~700–1000 km).
 7. UI polish: info card per debris event, layer toggles, styling.
-8. Buffer: debugging + performance pass.
-9. Deploy + write README (data source, SGP4 caveat, "illustrative not operational" disclaimer).
+8. Performance pass: decouple propagation from render, skip-while-paused. ✓
 
-> **Current phase: 8 (Phase 7 complete).** Update this line as we progress.
+**Full-catalog expansion (current work):**
+- **8.1 — Full-catalog data pipeline.** Fetch the full catalog as OMM **JSON**
+  + the SATCAT (type/country/launch). Parse via `json2satrec`. Build per-object
+  metadata (type, regime, country, launch year). Keep the four named events
+  flagged. Validate ISS still passes through the JSON path.
+- **8.2 — Render & animate at scale (multi-worker).** Shard propagation across
+  N workers; group points into per-type collections; optimize `applyPositions`;
+  profile to a smooth target; add LOD/decimation if needed.
+- **8.3 — Filter system.** Filter by object type, orbit regime, and named
+  events; color by type; live counts; wire to point visibility.
+- **8.4 — UI/UX redesign (minimal, panels on demand).** Clean toolbar/dock;
+  all panels (legend, filters, charts, info) hidden by default and toggled
+  open; cohesive styling; responsive; unobstructed globe by default.
+- **8.5 — Charts dashboard (on demand).** A charts drawer with multiple graphs
+  (altitude histogram, by type, by regime, by country, by launch year), hidden
+  until opened. Lightweight SVG/HTML.
+
+**Ship:**
+9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
+   "illustrative not operational" disclaimer).
+
+> **Current phase: 8.1 (Phases 1–8 complete).** Update this line as we progress.
+> Scope expanded to the full catalog; decisions locked 2026-06-24: full catalog
+> (~28k), named events kept as a highlighted layer, default color **by object type**.
 >
 > **Most congested shell (Phase 6):** 800–900 km with 884 objects (peak), driven by the Fengyun-1C ~865 km and Iridium/Cosmos-2251 ~790 km shells — within the expected 700–1000 km band.
 >
