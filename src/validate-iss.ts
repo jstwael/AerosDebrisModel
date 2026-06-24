@@ -1,4 +1,4 @@
-import type { Propagator } from './propagator';
+import * as satellite from 'satellite.js';
 import type { TleRecord } from './tle-parser';
 
 const RAD2DEG = 180 / Math.PI;
@@ -15,27 +15,29 @@ interface IssTrackerResponse {
  * The two should agree within a fraction of a degree. If they don't, the bug is
  * almost always a missing/incorrect GMST or frame conversion.
  *
- * Logs PASS/FAIL to the console. The live fetch is a one-time dev check, not the
- * render path — if the tracker is unreachable we just log our own numbers.
+ * Self-contained (propagates the one ISS object directly) so it stays
+ * independent of the animation propagator. Logs PASS/FAIL to the console.
  */
 export async function validateIss(
-  propagator: Propagator,
   issTle: TleRecord,
   time: Date,
 ): Promise<boolean> {
-  const [pt] = await propagator.propagate([issTle], time);
-  if (!pt) {
+  const satrec = satellite.twoline2satrec(issTle.line1, issTle.line2);
+  const pv = satellite.propagate(satrec, time);
+  if (!pv || !pv.position) {
     console.error('ISS validation: propagation produced no position');
     return false;
   }
+  const gmst = satellite.gstime(time);
+  const geo = satellite.eciToGeodetic(pv.position, gmst);
 
-  const myLat = pt.latRad * RAD2DEG;
-  let myLon = pt.lonRad * RAD2DEG;
+  const myLat = geo.latitude * RAD2DEG;
+  let myLon = geo.longitude * RAD2DEG;
   while (myLon > 180) myLon -= 360;
   while (myLon < -180) myLon += 360;
 
   console.log(
-    `ISS (SGP4): lat ${myLat.toFixed(3)}°, lon ${myLon.toFixed(3)}°, alt ${pt.altKm.toFixed(1)} km`,
+    `ISS (SGP4): lat ${myLat.toFixed(3)}°, lon ${myLon.toFixed(3)}°, alt ${geo.height.toFixed(1)} km`,
   );
 
   // Query the live tracker at the exact same timestamp to remove timing skew.

@@ -89,7 +89,7 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 8. Buffer: debugging + performance pass.
 9. Deploy + write README (data source, SGP4 caveat, "illustrative not operational" disclaimer).
 
-> **Current phase: 5 (Phase 4 complete).** Update this line as we progress.
+> **Current phase: 6 (Phase 5 complete).** Update this line as we progress.
 >
 > **Note (June 2026):** Cosmos 1408 only has 3 objects remaining in the TLE catalog — most fragments re-entered from ~480 km altitude over 4.5 years. The other clouds are much larger (Fengyun-1C ~1914 objects, Cosmos 2251 ~586, Iridium 33 ~111).
 >
