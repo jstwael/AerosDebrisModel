@@ -89,9 +89,13 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 8. Buffer: debugging + performance pass.
 9. Deploy + write README (data source, SGP4 caveat, "illustrative not operational" disclaimer).
 
-> **Current phase: 3 (Phase 2 complete).** Update this line as we progress.
+> **Current phase: 4 (Phase 3 complete).** Update this line as we progress.
 >
 > **Note (June 2026):** Cosmos 1408 only has 3 objects remaining in the TLE catalog — most fragments re-entered from ~480 km altitude over 4.5 years. The other clouds are much larger (Fengyun-1C ~1914 objects, Cosmos 2251 ~586, Iridium 33 ~111).
+>
+> **ISS validation (Phase 3):** Confirmed PASS on 2026-06-24 — our SGP4 pipeline vs. wheretheiss.at agreed within Δlat 0.020°, Δlon 0.016°, identical altitude. The live-tracker comparison is opt-in via the `?validate-iss` URL flag (it hits an external API, so it does NOT run on every page load).
+>
+> **Preview/screenshot note:** Cesium's render loop is driven by `requestAnimationFrame`, which browsers throttle when the tab is hidden/backgrounded. Automated screenshots of a hidden preview tab will be black or time out — this is environmental, not a rendering bug. Foreground the tab to see/capture the globe.
 
 ## Conventions
 - Commit after each working phase with a clear message; don't batch unrelated changes.
