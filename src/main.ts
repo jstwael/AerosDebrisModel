@@ -4,6 +4,8 @@ import './style.css';
 import { loadTleFile } from './tle-parser';
 import { Propagator } from './propagator';
 import { validateIss } from './validate-iss';
+import { CLOUDS, ISS_CATALOG } from './clouds';
+import { buildLegend } from './legend';
 
 // No Ion token needed — using bundled Natural Earth II imagery.
 Cesium.Ion.defaultAccessToken = '';
@@ -57,33 +59,65 @@ async function init(): Promise<void> {
   const propagator = new Propagator();
   const now = new Date();
 
-  // Render Cosmos 1408 debris as a static snapshot at the current time.
-  // PointPrimitiveCollection (one draw call for all points), not one entity each.
-  const cosmos1408 = await loadTleFile('/data/cosmos-1408-debris.txt');
-  const cosmosPoints = await propagator.propagate(cosmos1408, now);
-  const points = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
-  for (const p of cosmosPoints) {
-    points.add({
-      position: Cesium.Cartesian3.fromRadians(p.lonRad, p.latRad, p.altKm * 1000),
-      color: Cesium.Color.ORANGE,
-      pixelSize: 8,
-      outlineColor: Cesium.Color.BLACK,
-      outlineWidth: 1,
-    });
-  }
-  console.log(`Rendered ${cosmosPoints.length} Cosmos 1408 objects`);
-
-  // ISS (25544) accuracy check. The live-tracker comparison hits an external
-  // API, so it's opt-in via `?validate-iss` rather than firing on every load.
-  // Confirmed PASS on 2026-06-24 (Δlat 0.020°, Δlon 0.016°).
-  if (new URLSearchParams(location.search).has('validate-iss')) {
-    const stations = await loadTleFile('/data/stations.txt');
-    const iss = stations.find((r) => r.line1.slice(2, 7).trim() === '25544');
-    if (iss) {
-      await validateIss(propagator, iss, now);
-    } else {
-      console.error('ISS (25544) not found in stations.txt');
+  // Render each debris cloud as its own color-coded PointPrimitiveCollection
+  // (one draw call per cloud; separate collections set up per-layer toggling).
+  const counts: Record<string, number> = {};
+  for (const cloud of CLOUDS) {
+    const records = await loadTleFile(cloud.file);
+    const positions = await propagator.propagate(records, now);
+    const collection = viewer.scene.primitives.add(
+      new Cesium.PointPrimitiveCollection(),
+    );
+    const color = Cesium.Color.fromCssColorString(cloud.color);
+    for (const p of positions) {
+      collection.add({
+        position: Cesium.Cartesian3.fromRadians(p.lonRad, p.latRad, p.altKm * 1000),
+        color,
+        pixelSize: 5,
+        outlineColor: Cesium.Color.BLACK.withAlpha(0.6),
+        outlineWidth: 1,
+      });
     }
+    counts[cloud.id] = positions.length;
+  }
+
+  // ISS as a single recognizable reference object: a white, labeled point.
+  const stations = await loadTleFile('/data/stations.txt');
+  const issTle = stations.find((r) => r.line1.slice(2, 7).trim() === ISS_CATALOG);
+  if (issTle) {
+    const [iss] = await propagator.propagate([issTle], now);
+    if (iss) {
+      viewer.entities.add({
+        name: 'ISS',
+        position: Cesium.Cartesian3.fromRadians(iss.lonRad, iss.latRad, iss.altKm * 1000),
+        point: {
+          pixelSize: 9,
+          color: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+        },
+        label: {
+          text: 'ISS',
+          font: 'bold 13px system-ui, sans-serif',
+          fillColor: Cesium.Color.WHITE,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 3,
+          pixelOffset: new Cesium.Cartesian2(0, -18),
+          verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
+        },
+      });
+    }
+  } else {
+    console.error(`ISS (${ISS_CATALOG}) not found in stations.txt`);
+  }
+
+  buildLegend(counts);
+
+  // ISS accuracy check vs. a live tracker (external API) — opt-in via
+  // ?validate-iss. Confirmed PASS on 2026-06-24 (Δlat 0.020°, Δlon 0.016°).
+  if (issTle && new URLSearchParams(location.search).has('validate-iss')) {
+    await validateIss(propagator, issTle, now);
   }
 }
 
