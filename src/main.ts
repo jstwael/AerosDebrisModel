@@ -7,6 +7,7 @@ import { Propagator } from './propagator';
 import { validateIss } from './validate-iss';
 import { CLOUDS, ISS_CATALOG } from './clouds';
 import { buildLegend } from './legend';
+import { buildHistogramPanel } from './histogram';
 
 // No Ion token needed — using bundled Natural Earth II imagery.
 Cesium.Ion.defaultAccessToken = '';
@@ -63,6 +64,7 @@ async function init(): Promise<void> {
   // (in init order) lines up with our render handles by index. Debris points
   // get a PointPrimitive handle; the ISS is handled separately (index only).
   const allRecords: TleRecord[] = [];
+  const debrisRecords: TleRecord[] = []; // clouds only (no ISS), for the histogram
   const handles: (Cesium.PointPrimitive | null)[] = [];
   const counts: Record<string, number> = {};
 
@@ -85,6 +87,7 @@ async function init(): Promise<void> {
         show: false,
       });
       allRecords.push(rec);
+      debrisRecords.push(rec);
       handles.push(pp);
     }
     counts[cloud.id] = records.length;
@@ -125,6 +128,7 @@ async function init(): Promise<void> {
   }
 
   buildLegend(counts);
+  buildHistogramPanel(debrisRecords);
 
   // Hand all satellites to the worker once; it caches the satrecs.
   await propagator.init(allRecords);
