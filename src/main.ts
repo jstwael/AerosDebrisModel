@@ -8,6 +8,7 @@ import { validateIss } from './validate-iss';
 import { CLOUDS, ISS_CATALOG } from './clouds';
 import { buildLegend } from './legend';
 import { buildHistogramPanel } from './histogram';
+import { showInfoCard } from './info-card';
 
 // No Ion token needed — using bundled Natural Earth II imagery.
 Cesium.Ion.defaultAccessToken = '';
@@ -67,6 +68,7 @@ async function init(): Promise<void> {
   const debrisRecords: TleRecord[] = []; // clouds only (no ISS), for the histogram
   const handles: (Cesium.PointPrimitive | null)[] = [];
   const counts: Record<string, number> = {};
+  const collections: Record<string, Cesium.PointPrimitiveCollection> = {};
 
   // Each cloud is its own color-coded PointPrimitiveCollection (one draw call
   // per cloud; separate collections set up per-layer toggling later). Points
@@ -90,6 +92,7 @@ async function init(): Promise<void> {
       debrisRecords.push(rec);
       handles.push(pp);
     }
+    collections[cloud.id] = collection;
     counts[cloud.id] = records.length;
   }
 
@@ -99,11 +102,12 @@ async function init(): Promise<void> {
   const issTle = stations.find((r) => r.line1.slice(2, 7).trim() === ISS_CATALOG);
   let issIndex = -1;
   let issPosition = Cesium.Cartesian3.fromDegrees(0, 0, 420_000);
+  let issEntity: Cesium.Entity | null = null;
   if (issTle) {
     issIndex = allRecords.length;
     allRecords.push(issTle);
     handles.push(null); // rendered as an entity, not a point primitive
-    viewer.entities.add({
+    issEntity = viewer.entities.add({
       name: 'ISS',
       position: new Cesium.CallbackPositionProperty(() => issPosition, false),
       point: {
@@ -127,7 +131,16 @@ async function init(): Promise<void> {
     console.error(`ISS (${ISS_CATALOG}) not found in stations.txt`);
   }
 
-  buildLegend(counts);
+  buildLegend(counts, {
+    onToggle: (id, visible) => {
+      const c = collections[id];
+      if (c) c.show = visible;
+    },
+    onToggleIss: (visible) => {
+      if (issEntity) issEntity.show = visible;
+    },
+    onInfo: (id) => showInfoCard(id, counts[id] ?? 0),
+  });
   buildHistogramPanel(debrisRecords);
 
   // Hand all satellites to the worker once; it caches the satrecs.

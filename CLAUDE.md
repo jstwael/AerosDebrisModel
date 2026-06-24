@@ -89,7 +89,7 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 8. Buffer: debugging + performance pass.
 9. Deploy + write README (data source, SGP4 caveat, "illustrative not operational" disclaimer).
 
-> **Current phase: 7 (Phase 6 complete).** Update this line as we progress.
+> **Current phase: 8 (Phase 7 complete).** Update this line as we progress.
 >
 > **Most congested shell (Phase 6):** 800–900 km with 884 objects (peak), driven by the Fengyun-1C ~865 km and Iridium/Cosmos-2251 ~790 km shells — within the expected 700–1000 km band.
 >
