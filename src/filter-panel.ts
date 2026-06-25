@@ -26,6 +26,7 @@ export interface FilterCallbacks {
 
 export interface FilterPanel {
   setVisibleCount(n: number): void;
+  element: HTMLElement;
 }
 
 export function buildFilterPanel(
@@ -92,7 +93,7 @@ export function buildFilterPanel(
     <p class="legend-note">Illustrative, not operational. Full on-orbit catalog
     propagated with SGP4 from Space-Track OMM data.</p>
   `;
-  document.body.appendChild(el);
+  // Mounting is handled by the dock (buildDock appends the panel element).
 
   // default highlight on
   state.highlight = true;
@@ -130,6 +131,7 @@ export function buildFilterPanel(
   queueMicrotask(() => cb.onChange(state));
 
   return {
+    element: el,
     setVisibleCount(n: number) {
       countEl.textContent = n.toLocaleString();
     },

@@ -126,7 +126,12 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 8.4 (Phase 8.3 complete).** Update this line as we progress.
+> **Current phase: 8.5 (Phase 8.4 complete).** Update this line as we progress.
+>
+> **UI redesign (8.4):** left icon **dock** (`dock.ts`) toggles floating
+> `.panel`s; all panels hidden by default → unobstructed globe. Filters panel
+> + new About panel; one open at a time, Esc closes. Cesium timeline hidden
+> (clock widget kept). Dead `legend.ts` removed; dock mounts panel elements.
 >
 > **Filters (8.3):** filter panel — by object type (collection.show), orbit
 > regime (per-point `pointVisible`, refreshed via the last-positions buffer),
