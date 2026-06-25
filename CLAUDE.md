@@ -126,7 +126,14 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 8.2 (Phase 8.1 complete).** Update this line as we progress.
+> **Current phase: 8.3 (Phase 8.2 complete).** Update this line as we progress.
+>
+> **Scale/perf (8.2):** all 31,687 objects animate, colored by type, sharded
+> across 7 workers (`PropagatorPool`). Worker emits **ECEF metres** (eciToEcf)
+> straight into Cesium's fixed frame — no geodetic/trig on the main thread —
+> which cut a tick from ~85 ms to **~29 ms** (25 Hz propagation, 60 fps render).
+> applyPositions reuses one scratch Cartesian3 (no per-frame allocation). ISS
+> radius checks at 6,798 km (Rₑ+420) — ECEF path verified correct.
 > Scope expanded to the full catalog; decisions locked 2026-06-24: full catalog
 > (~28k), named events kept as a highlighted layer, default color **by object type**.
 >

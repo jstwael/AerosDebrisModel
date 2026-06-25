@@ -3,6 +3,21 @@ import { CLOUDS } from './clouds';
 export type ObjectType = 'payload' | 'rocket-body' | 'debris' | 'unknown';
 export type OrbitRegime = 'LEO' | 'MEO' | 'GEO' | 'HEO';
 
+/** Display label + point/legend color per object type (default color scheme). */
+export const TYPE_STYLE: Record<ObjectType, { label: string; color: string }> = {
+  payload: { label: 'Payloads', color: '#4ea3ff' },
+  'rocket-body': { label: 'Rocket bodies', color: '#f6b73c' },
+  debris: { label: 'Debris', color: '#ff5d5d' },
+  unknown: { label: 'Unknown', color: '#9aa3af' },
+};
+
+export const OBJECT_TYPES: ObjectType[] = [
+  'payload',
+  'rocket-body',
+  'debris',
+  'unknown',
+];
+
 /**
  * Raw OMM record as returned by Space-Track's `gp` class (numeric fields may
  * arrive as strings). These are the fields satellite.js's `json2satrec` reads,
@@ -66,6 +81,14 @@ function meanAltFromMeanMotion(revPerDay: number): number {
   const n = (revPerDay * 2 * Math.PI) / 86400; // rad/s
   const a = Math.cbrt(MU / (n * n));
   return a - RE;
+}
+
+/** Representative orbital altitude (km): mean of apo/peri, else from mean motion. */
+export function altitudeKm(omm: OmmRecord): number {
+  const apo = Number(omm.APOAPSIS);
+  const peri = Number(omm.PERIAPSIS);
+  if (Number.isFinite(apo) && Number.isFinite(peri)) return (apo + peri) / 2;
+  return meanAltFromMeanMotion(Number(omm.MEAN_MOTION));
 }
 
 /** Classify orbit regime from apogee/perigee altitude (km) and period (min). */

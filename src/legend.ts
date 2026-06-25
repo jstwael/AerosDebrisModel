@@ -1,4 +1,40 @@
 import { CLOUDS } from './clouds';
+import { OBJECT_TYPES, TYPE_STYLE, type ObjectType } from './catalog';
+
+/**
+ * Minimal by-type legend for the full catalog (Phase 8.2). Shows the color and
+ * live count per object type plus the total. The richer filter UI lands in 8.3.
+ */
+export function buildTypeLegend(
+  counts: Record<ObjectType, number>,
+  total: number,
+): void {
+  const el = document.createElement('div');
+  el.id = 'legend';
+
+  const rows = OBJECT_TYPES.map((t) => {
+    const n = counts[t] ?? 0;
+    return `<div class="legend-row">
+      <span class="swatch" style="background:${TYPE_STYLE[t].color}"></span>
+      <span class="legend-label">${TYPE_STYLE[t].label}</span>
+      <span class="legend-count">${n.toLocaleString()}</span>
+    </div>`;
+  }).join('');
+
+  el.innerHTML = `
+    <h2>Catalog by Type</h2>
+    ${rows}
+    <div class="legend-row legend-total">
+      <span class="swatch" style="background:transparent"></span>
+      <span class="legend-label">Total tracked</span>
+      <span class="legend-count">${total.toLocaleString()}</span>
+    </div>
+    <p class="legend-note">Illustrative, not operational. Full on-orbit catalog
+    propagated with SGP4 from Space-Track OMM data.</p>
+  `;
+
+  document.body.appendChild(el);
+}
 
 export interface LegendCallbacks {
   /** A cloud row was toggled on/off. */

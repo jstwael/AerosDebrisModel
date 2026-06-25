@@ -1,14 +1,19 @@
 import * as Cesium from 'cesium';
 import 'cesium/Build/Cesium/Widgets/widgets.css';
 import './style.css';
+import {
+  loadCatalog,
+  OBJECT_TYPES,
+  TYPE_STYLE,
+  type CatalogObject,
+  type ObjectType,
+} from './catalog';
+import { PropagatorPool } from './propagator-pool';
+import { buildTypeLegend } from './legend';
 import { loadTleFile } from './tle-parser';
-import type { TleRecord } from './tle-parser';
-import { Propagator } from './propagator';
 import { validateIss } from './validate-iss';
-import { CLOUDS, ISS_CATALOG } from './clouds';
-import { buildLegend } from './legend';
-import { buildHistogramPanel } from './histogram';
-import { showInfoCard } from './info-card';
+
+const ISS_NORAD = 25544;
 
 // No Ion token needed — using bundled Natural Earth II imagery.
 Cesium.Ion.defaultAccessToken = '';
@@ -40,156 +45,141 @@ async function init(): Promise<void> {
     destination: Cesium.Cartesian3.fromDegrees(0.0, 20.0, 25_000_000),
   });
 
-  // Cesium's built-in render loop runs on requestAnimationFrame, which browsers
-  // throttle to ~0 fps whenever the page reports `document.hidden`. Some
-  // embedded preview panes report the page as hidden even while it's visible on
-  // screen — leaving the globe black. Keep Cesium's loop for the smooth visible
-  // case, but add a low-rate timer fallback that paints while hidden. setTimeout
-  // (unlike rAF) keeps firing in the background, so the globe always shows.
-  const FALLBACK_RENDER_MS = 200;
+  // Cesium's render loop runs on requestAnimationFrame, which browsers throttle
+  // to ~0 fps whenever the page reports `document.hidden` — some embedded
+  // preview panes report hidden even while visible, leaving the globe black.
+  // Keep a low-rate timer fallback that paints while hidden.
   setInterval(() => {
     if (document.hidden) {
       viewer.resize();
       viewer.render();
     }
-  }, FALLBACK_RENDER_MS);
+  }, 200);
 
   // Dev-only: expose the viewer for debugging / manual frame capture.
   if (import.meta.env.DEV) {
     (globalThis as unknown as { viewer: Cesium.Viewer }).viewer = viewer;
   }
 
-  const propagator = new Propagator();
+  // --- Load the full catalog -------------------------------------------------
+  const catalog = await loadCatalog();
 
-  // Build a single flat list of every satellite so the worker's position array
-  // (in init order) lines up with our render handles by index. Debris points
-  // get a PointPrimitive handle; the ISS is handled separately (index only).
-  const allRecords: TleRecord[] = [];
-  const debrisRecords: TleRecord[] = []; // clouds only (no ISS), for the histogram
-  const handles: (Cesium.PointPrimitive | null)[] = [];
-  const counts: Record<string, number> = {};
-  const collections: Record<string, Cesium.PointPrimitiveCollection> = {};
-
-  // Each cloud is its own color-coded PointPrimitiveCollection (one draw call
-  // per cloud; separate collections set up per-layer toggling later). Points
-  // start hidden at the origin and get their real position on the first tick.
-  for (const cloud of CLOUDS) {
-    const records = await loadTleFile(cloud.file);
-    const collection = viewer.scene.primitives.add(
+  // One PointPrimitiveCollection per object type (color by type; a type toggle
+  // later is one collection.show). Points start hidden at the origin and get
+  // their real position on the first tick.
+  const collections = {} as Record<ObjectType, Cesium.PointPrimitiveCollection>;
+  for (const t of OBJECT_TYPES) {
+    collections[t] = viewer.scene.primitives.add(
       new Cesium.PointPrimitiveCollection(),
     );
-    const color = Cesium.Color.fromCssColorString(cloud.color);
-    for (const rec of records) {
-      const pp = collection.add({
-        position: Cesium.Cartesian3.ZERO,
-        color,
-        pixelSize: 5,
-        outlineColor: Cesium.Color.BLACK.withAlpha(0.6),
-        outlineWidth: 1,
-        show: false,
-      });
-      allRecords.push(rec);
-      debrisRecords.push(rec);
-      handles.push(pp);
-    }
-    collections[cloud.id] = collection;
-    counts[cloud.id] = records.length;
   }
 
-  // ISS as a single recognizable reference object: a white, labeled entity
-  // whose position follows a mutable Cartesian3 via a CallbackProperty.
-  const stations = await loadTleFile('/data/stations.txt');
-  const issTle = stations.find((r) => r.line1.slice(2, 7).trim() === ISS_CATALOG);
+  // handles[i] is the render target for catalog[i], aligned with worker output
+  // by index. The ISS is drawn as a labeled entity instead (handles[i] = null).
+  const handles: (Cesium.PointPrimitive | null)[] = new Array(catalog.length);
+  const counts = { payload: 0, 'rocket-body': 0, debris: 0, unknown: 0 } as Record<
+    ObjectType,
+    number
+  >;
   let issIndex = -1;
-  let issPosition = Cesium.Cartesian3.fromDegrees(0, 0, 420_000);
-  let issEntity: Cesium.Entity | null = null;
-  if (issTle) {
-    issIndex = allRecords.length;
-    allRecords.push(issTle);
-    handles.push(null); // rendered as an entity, not a point primitive
-    issEntity = viewer.entities.add({
-      name: 'ISS',
-      position: new Cesium.CallbackPositionProperty(() => issPosition, false),
-      point: {
-        pixelSize: 9,
-        color: Cesium.Color.WHITE,
-        outlineColor: Cesium.Color.BLACK,
-        outlineWidth: 2,
-      },
-      label: {
-        text: 'ISS',
-        font: 'bold 13px system-ui, sans-serif',
-        fillColor: Cesium.Color.WHITE,
-        style: Cesium.LabelStyle.FILL_AND_OUTLINE,
-        outlineColor: Cesium.Color.BLACK,
-        outlineWidth: 3,
-        pixelOffset: new Cesium.Cartesian2(0, -18),
-        verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-      },
+  const issPosition = Cesium.Cartesian3.fromDegrees(0, 0, 420_000);
+
+  for (let i = 0; i < catalog.length; i++) {
+    const obj: CatalogObject = catalog[i];
+    counts[obj.type]++;
+    if (obj.noradId === ISS_NORAD) {
+      issIndex = i;
+      handles[i] = null;
+      continue;
+    }
+    handles[i] = collections[obj.type].add({
+      position: Cesium.Cartesian3.ZERO,
+      color: Cesium.Color.fromCssColorString(TYPE_STYLE[obj.type].color),
+      pixelSize: 2.5,
+      show: false,
     });
-  } else {
-    console.error(`ISS (${ISS_CATALOG}) not found in stations.txt`);
   }
 
-  buildLegend(counts, {
-    onToggle: (id, visible) => {
-      const c = collections[id];
-      if (c) c.show = visible;
+  // ISS as a single recognizable reference object: white, labeled entity.
+  viewer.entities.add({
+    name: 'ISS',
+    position: new Cesium.CallbackPositionProperty(() => issPosition, false),
+    point: {
+      pixelSize: 9,
+      color: Cesium.Color.WHITE,
+      outlineColor: Cesium.Color.BLACK,
+      outlineWidth: 2,
     },
-    onToggleIss: (visible) => {
-      if (issEntity) issEntity.show = visible;
+    label: {
+      text: 'ISS',
+      font: 'bold 13px system-ui, sans-serif',
+      fillColor: Cesium.Color.WHITE,
+      style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+      outlineColor: Cesium.Color.BLACK,
+      outlineWidth: 3,
+      pixelOffset: new Cesium.Cartesian2(0, -18),
+      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
     },
-    onInfo: (id) => showInfoCard(id, counts[id] ?? 0),
   });
-  buildHistogramPanel(debrisRecords);
 
-  // Hand all satellites to the worker once; it caches the satrecs.
-  await propagator.init(allRecords);
+  buildTypeLegend(counts, catalog.length);
 
-  // Apply a flat [lon,lat,alt]×N position array to the render handles.
+  // --- Spin up the worker pool ----------------------------------------------
+  const pool = new PropagatorPool();
+  const t0 = performance.now();
+  await pool.init(catalog.map((c) => c.omm));
+  console.log(
+    `Catalog: ${catalog.length} objects across ${pool.workerCount} workers ` +
+      `(init ${Math.round(performance.now() - t0)} ms)`,
+  );
+
+  // Worker output is ECEF metres, ready for Cesium's fixed frame. Reused scratch
+  // means applying ~31k positions costs no per-frame allocation: the
+  // PointPrimitive setter clones the scratch into the primitive's own store.
+  const scratch = new Cesium.Cartesian3();
+
   function applyPositions(positions: Float64Array): void {
     for (let i = 0; i < handles.length; i++) {
-      const lon = positions[i * 3];
-      const lat = positions[i * 3 + 1];
-      const altKm = positions[i * 3 + 2];
-      const handle = handles[i];
-
-      if (Number.isNaN(lon)) {
-        if (handle) handle.show = false; // decayed / failed this instant
+      const base = i * 3;
+      const x = positions[base];
+      if (Number.isNaN(x)) {
+        const h = handles[i];
+        if (h && h.show) h.show = false; // decayed / failed this instant
         continue;
       }
-
-      const cart = Cesium.Cartesian3.fromRadians(lon, lat, altKm * 1000);
+      scratch.x = x;
+      scratch.y = positions[base + 1];
+      scratch.z = positions[base + 2];
       if (i === issIndex) {
-        issPosition = cart;
-      } else if (handle) {
-        handle.position = cart;
-        handle.show = true;
+        Cesium.Cartesian3.clone(scratch, issPosition);
+      } else {
+        const h = handles[i];
+        if (h) {
+          h.position = scratch;
+          if (!h.show) h.show = true;
+        }
       }
     }
   }
 
-  // Drive propagation from Cesium's clock. Keep at most one tick in flight and
-  // coalesce: if ticks arrive while the worker is busy, remember only the
-  // latest so we never build a backlog.
+  // --- Drive propagation from the clock -------------------------------------
+  // Decoupled from render: cap to ~25 Hz, skip while paused, render at 60 fps.
   let busy = false;
   let pending: Date | null = null;
-  let lastSimMs = NaN; // sim time we last propagated — skip if unchanged (paused)
-  let lastPropMs = 0; // real-time clock of last propagation — for throttling
-  // Cap propagation to ~25 Hz; the globe still renders at 60 fps in between.
-  // Decoupling propagation from render rate is what keeps the cost flat as the
-  // object count grows.
+  let lastSimMs = NaN;
+  let lastPropMs = 0;
   const PROP_INTERVAL_MS = 40;
 
   async function update(time: Date): Promise<void> {
     busy = true;
     lastSimMs = time.getTime();
-    const t0 = performance.now();
-    const positions = await propagator.tick(time);
+    const tStart = performance.now();
+    const positions = await pool.tick(time);
     applyPositions(positions);
     if (import.meta.env.DEV) {
-      (globalThis as unknown as { __tickMs?: number }).__tickMs =
-        Math.round(performance.now() - t0);
+      (globalThis as unknown as { __tickMs?: number }).__tickMs = Math.round(
+        performance.now() - tStart,
+      );
     }
     busy = false;
     if (pending) {
@@ -199,8 +189,6 @@ async function init(): Promise<void> {
     }
   }
 
-  // Configure the clock: start now, loop over a 3-hour window, 60× real time so
-  // low-Earth orbits (~90 min period) sweep round in ~1.5 minutes.
   const start = Cesium.JulianDate.now();
   const stop = Cesium.JulianDate.addHours(start, 3, new Cesium.JulianDate());
   viewer.clock.startTime = start;
@@ -214,27 +202,24 @@ async function init(): Promise<void> {
   viewer.clock.onTick.addEventListener((clock) => {
     const time = Cesium.JulianDate.toDate(clock.currentTime);
     const simMs = time.getTime();
-
     if (busy) {
-      pending = time; // worker mid-flight: remember the latest target
+      pending = time;
       return;
     }
-    // Clock paused or hasn't advanced since the last propagation → nothing to do.
-    if (simMs === lastSimMs) return;
-    // Throttle: don't propagate more often than PROP_INTERVAL_MS of real time.
-    if (performance.now() - lastPropMs < PROP_INTERVAL_MS) return;
-
+    if (simMs === lastSimMs) return; // paused / no advance
+    if (performance.now() - lastPropMs < PROP_INTERVAL_MS) return; // throttle
     lastPropMs = performance.now();
     void update(time);
   });
 
-  // Paint an initial frame immediately so nothing flashes at the origin.
   await update(Cesium.JulianDate.toDate(start));
 
   // ISS accuracy check vs. a live tracker (external API) — opt-in via
   // ?validate-iss. Confirmed PASS on 2026-06-24 (Δlat 0.020°, Δlon 0.016°).
-  if (issTle && new URLSearchParams(location.search).has('validate-iss')) {
-    await validateIss(issTle, new Date());
+  if (new URLSearchParams(location.search).has('validate-iss')) {
+    const stations = await loadTleFile('/data/stations.txt');
+    const issTle = stations.find((r) => r.line1.slice(2, 7).trim() === String(ISS_NORAD));
+    if (issTle) await validateIss(issTle, new Date());
   }
 }
 

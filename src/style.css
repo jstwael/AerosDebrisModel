@@ -104,6 +104,13 @@ html, body {
   background: rgba(255, 255, 255, 0.12);
 }
 
+.legend-total {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-weight: 600;
+}
+
 .legend-note {
   margin: 12px 0 0;
   font-size: 11px;
