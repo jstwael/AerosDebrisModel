@@ -126,7 +126,13 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 8.3 (Phase 8.2 complete).** Update this line as we progress.
+> **Current phase: 8.4 (Phase 8.3 complete).** Update this line as we progress.
+>
+> **Filters (8.3):** filter panel — by object type (collection.show), orbit
+> regime (per-point `pointVisible`, refreshed via the last-positions buffer),
+> and a named-event highlight toggle (recolors/enlarges the ~2,615 event
+> fragments). Live "showing X of N" count. Verified: debris off → 21,466;
+> GEO off → 30,017. Named-event info cards reused from Phase 7.
 >
 > **Scale/perf (8.2):** all 31,687 objects animate, colored by type, sharded
 > across 7 workers (`PropagatorPool`). Worker emits **ECEF metres** (eciToEcf)

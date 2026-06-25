@@ -7,9 +7,12 @@ import {
   TYPE_STYLE,
   type CatalogObject,
   type ObjectType,
+  type OrbitRegime,
 } from './catalog';
 import { PropagatorPool } from './propagator-pool';
-import { buildTypeLegend } from './legend';
+import { buildFilterPanel, type FilterState } from './filter-panel';
+import { showInfoCard } from './info-card';
+import { CLOUDS } from './clouds';
 import { loadTleFile } from './tle-parser';
 import { validateIss } from './validate-iss';
 
@@ -77,27 +80,48 @@ async function init(): Promise<void> {
   // handles[i] is the render target for catalog[i], aligned with worker output
   // by index. The ISS is drawn as a labeled entity instead (handles[i] = null).
   const handles: (Cesium.PointPrimitive | null)[] = new Array(catalog.length);
-  const counts = { payload: 0, 'rocket-body': 0, debris: 0, unknown: 0 } as Record<
-    ObjectType,
-    number
-  >;
+  // pointVisible[i] tracks the regime filter (object type is gated by
+  // collection.show); applyPositions only shows a point if pointVisible[i].
+  const pointVisible: boolean[] = new Array(catalog.length).fill(true);
+
+  const typeCounts = { payload: 0, 'rocket-body': 0, debris: 0, unknown: 0 } as Record<ObjectType, number>;
+  const regimeCounts = { LEO: 0, MEO: 0, GEO: 0, HEO: 0 } as Record<OrbitRegime, number>;
+  const eventCounts: Record<string, number> = {};
+
+  // Named-event fragments, so the highlight toggle can recolor/enlarge them.
+  const eventColor: Record<string, Cesium.Color> = {};
+  for (const c of CLOUDS) eventColor[c.id] = Cesium.Color.fromCssColorString(c.color);
+  const highlightHandles: {
+    handle: Cesium.PointPrimitive;
+    event: Cesium.Color;
+    base: Cesium.Color;
+  }[] = [];
+
   let issIndex = -1;
   const issPosition = Cesium.Cartesian3.fromDegrees(0, 0, 420_000);
 
   for (let i = 0; i < catalog.length; i++) {
     const obj: CatalogObject = catalog[i];
-    counts[obj.type]++;
+    typeCounts[obj.type]++;
+    regimeCounts[obj.regime]++;
+    if (obj.eventId) eventCounts[obj.eventId] = 1 + (eventCounts[obj.eventId] ?? 0);
+
     if (obj.noradId === ISS_NORAD) {
       issIndex = i;
       handles[i] = null;
       continue;
     }
-    handles[i] = collections[obj.type].add({
+    const baseColor = Cesium.Color.fromCssColorString(TYPE_STYLE[obj.type].color);
+    const pp = collections[obj.type].add({
       position: Cesium.Cartesian3.ZERO,
-      color: Cesium.Color.fromCssColorString(TYPE_STYLE[obj.type].color),
+      color: baseColor,
       pixelSize: 2.5,
       show: false,
     });
+    handles[i] = pp;
+    if (obj.eventId) {
+      highlightHandles.push({ handle: pp, event: eventColor[obj.eventId], base: baseColor });
+    }
   }
 
   // ISS as a single recognizable reference object: white, labeled entity.
@@ -122,7 +146,36 @@ async function init(): Promise<void> {
     },
   });
 
-  buildTypeLegend(counts, catalog.length);
+  // --- Filter panel ----------------------------------------------------------
+  let lastPositions: Float64Array | null = null;
+
+  function applyFilters(state: FilterState): void {
+    // Object type → whole-collection visibility (cheap).
+    for (const t of OBJECT_TYPES) collections[t].show = state.types[t];
+
+    // Orbit regime → per-point visibility flag.
+    let visible = 0;
+    for (let i = 0; i < catalog.length; i++) {
+      const obj = catalog[i];
+      const ok = state.types[obj.type] && state.regimes[obj.regime];
+      pointVisible[i] = state.regimes[obj.regime];
+      if (ok) visible++;
+    }
+
+    // Named-event highlight → recolor + enlarge those fragments.
+    for (const h of highlightHandles) {
+      h.handle.color = state.highlight ? h.event : h.base;
+      h.handle.pixelSize = state.highlight ? 4.5 : 2.5;
+    }
+
+    panel.setVisibleCount(visible);
+    if (lastPositions) applyPositions(lastPositions); // refresh immediately
+  }
+
+  const panel = buildFilterPanel(typeCounts, regimeCounts, eventCounts, catalog.length, {
+    onChange: applyFilters,
+    onEventInfo: (id) => showInfoCard(id, eventCounts[id] ?? 0),
+  });
 
   // --- Spin up the worker pool ----------------------------------------------
   const pool = new PropagatorPool();
@@ -139,6 +192,7 @@ async function init(): Promise<void> {
   const scratch = new Cesium.Cartesian3();
 
   function applyPositions(positions: Float64Array): void {
+    lastPositions = positions;
     for (let i = 0; i < handles.length; i++) {
       const base = i * 3;
       const x = positions[base];
@@ -152,13 +206,13 @@ async function init(): Promise<void> {
       scratch.z = positions[base + 2];
       if (i === issIndex) {
         Cesium.Cartesian3.clone(scratch, issPosition);
-      } else {
-        const h = handles[i];
-        if (h) {
-          h.position = scratch;
-          if (!h.show) h.show = true;
-        }
+        continue;
       }
+      const h = handles[i];
+      if (!h) continue;
+      h.position = scratch;
+      const want = pointVisible[i]; // regime filter
+      if (h.show !== want) h.show = want;
     }
   }
 
