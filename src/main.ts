@@ -51,6 +51,20 @@ async function init(): Promise<void> {
     destination: Cesium.Cartesian3.fromDegrees(0.0, 20.0, 25_000_000),
   });
 
+  // Scroll-wheel/pinch zoom is on by default; add explicit +/- buttons too.
+  const ctrl = viewer.scene.screenSpaceCameraController;
+  ctrl.enableZoom = true;
+  ctrl.minimumZoomDistance = 250_000; // 250 km — don't let the camera punch through
+  const zoom = document.createElement('div');
+  zoom.id = 'zoom';
+  zoom.innerHTML =
+    '<button id="zoom-in" type="button" aria-label="Zoom in">+</button>' +
+    '<button id="zoom-out" type="button" aria-label="Zoom out">−</button>';
+  document.body.appendChild(zoom);
+  const zoomStep = () => Math.max(500_000, viewer.camera.positionCartographic.height * 0.35);
+  zoom.querySelector('#zoom-in')!.addEventListener('click', () => viewer.camera.zoomIn(zoomStep()));
+  zoom.querySelector('#zoom-out')!.addEventListener('click', () => viewer.camera.zoomOut(zoomStep()));
+
   // Cesium's render loop runs on requestAnimationFrame, which browsers throttle
   // to ~0 fps whenever the page reports `document.hidden` — some embedded
   // preview panes report hidden even while visible, leaving the globe black.

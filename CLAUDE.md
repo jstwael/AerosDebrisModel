@@ -128,6 +128,14 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 
 > **Current phase: 9 — Ship (Phases 8.1–8.5 complete).** Update as we progress.
 >
+> **UX pass (post-8.5):** zoom +/- control (`#zoom`, bottom-right) plus
+> confirmed scroll-zoom; named-event colors re-keyed to be distinct from the
+> type palette (Fengyun magenta / Cosmos 2251 violet / Iridium teal /
+> Cosmos 1408 lime vs. payload blue / RB amber / debris red / unknown grey);
+> `definitions.ts` + `showDefinitionCard` give every object-type and
+> orbit-regime row an "i" definition popup (preventDefault keeps the row's
+> checkbox from toggling).
+>
 > **Charts (8.5):** `charts.ts` builds an on-demand drawer (3rd dock button) —
 > by type, by regime, altitude shells (with congested-shell callout), top
 > countries/operators, and launch-year bars; computed once from the catalog.

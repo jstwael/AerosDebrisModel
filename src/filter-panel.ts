@@ -5,6 +5,8 @@ import {
   type OrbitRegime,
 } from './catalog';
 import { CLOUDS } from './clouds';
+import { TYPE_DEFINITIONS, REGIME_DEFINITIONS } from './definitions';
+import { showDefinitionCard } from './info-card';
 
 const REGIMES: { id: OrbitRegime; label: string; hint: string }[] = [
   { id: 'LEO', label: 'LEO', hint: 'Low Earth orbit (≤ 2,000 km)' },
@@ -48,6 +50,7 @@ export function buildFilterPanel(
       <span class="swatch" style="background:${TYPE_STYLE[t].color}"></span>
       <span class="filter-label">${TYPE_STYLE[t].label}</span>
       <span class="filter-count">${typeCounts[t].toLocaleString()}</span>
+      <button class="legend-info" data-type-info="${t}" aria-label="What is a ${TYPE_STYLE[t].label}?">i</button>
     </label>`,
   ).join('');
 
@@ -56,6 +59,7 @@ export function buildFilterPanel(
       <input type="checkbox" data-regime="${r.id}" checked>
       <span class="filter-label">${r.label}</span>
       <span class="filter-count">${(regimeCounts[r.id] ?? 0).toLocaleString()}</span>
+      <button class="legend-info" data-regime-info="${r.id}" aria-label="What is ${r.label}?">i</button>
     </label>`,
   ).join('');
 
@@ -117,9 +121,18 @@ export function buildFilterPanel(
   });
   el.querySelectorAll<HTMLElement>('.legend-info').forEach((btn) => {
     btn.addEventListener('click', (e) => {
+      e.preventDefault(); // don't toggle a parent <label>'s checkbox
       e.stopPropagation();
-      const id = btn.getAttribute('data-info');
-      if (id) cb.onEventInfo(id);
+      const eventId = btn.getAttribute('data-info');
+      const typeId = btn.getAttribute('data-type-info') as ObjectType | null;
+      const regimeId = btn.getAttribute('data-regime-info') as OrbitRegime | null;
+      if (eventId) {
+        cb.onEventInfo(eventId);
+      } else if (typeId) {
+        showDefinitionCard(TYPE_DEFINITIONS[typeId].title, TYPE_DEFINITIONS[typeId].body);
+      } else if (regimeId) {
+        showDefinitionCard(REGIME_DEFINITIONS[regimeId].title, REGIME_DEFINITIONS[regimeId].body);
+      }
     });
   });
 

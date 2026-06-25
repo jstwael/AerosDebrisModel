@@ -41,6 +41,29 @@ export function showInfoCard(id: string, count: number): void {
   document.body.appendChild(backdrop);
 }
 
+/** Show a simple titled definition modal (object types, orbit regimes). */
+export function showDefinitionCard(title: string, body: string): void {
+  hideInfoCard();
+
+  backdrop = document.createElement('div');
+  backdrop.id = 'info-backdrop';
+  backdrop.innerHTML = `
+    <div id="info-card" role="dialog" aria-modal="true" aria-label="${title}">
+      <button class="info-close" aria-label="Close">×</button>
+      <div class="info-head"><h2>${title}</h2></div>
+      <p class="info-summary">${body}</p>
+    </div>
+  `;
+
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) hideInfoCard();
+  });
+  backdrop.querySelector('.info-close')?.addEventListener('click', hideInfoCard);
+  document.addEventListener('keydown', onKeydown);
+
+  document.body.appendChild(backdrop);
+}
+
 export function hideInfoCard(): void {
   if (!backdrop) return;
   document.removeEventListener('keydown', onKeydown);
