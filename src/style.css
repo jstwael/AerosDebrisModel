@@ -488,6 +488,27 @@ html, body {
   opacity: 0.5;
 }
 
+/* ---- Risk panel ---- */
+#risk {
+  width: 320px;
+}
+
+.risk-intro {
+  margin: 0 0 16px;
+  font-size: 12px;
+  line-height: 1.45;
+  opacity: 0.8;
+}
+
+.risk-note {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 11.5px;
+  line-height: 1.45;
+  opacity: 0.6;
+}
+
 /* ---- Zoom control ---- */
 #zoom {
   position: absolute;

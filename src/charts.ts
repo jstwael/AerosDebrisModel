@@ -35,14 +35,14 @@ const COUNTRY_NAMES: Record<string, string> = {
   TBD: 'Unattributed',
 };
 
-interface Bar {
+export interface Bar {
   label: string;
   value: number;
   color?: string;
   highlight?: boolean;
 }
 
-function barRows(bars: Bar[]): string {
+export function barRows(bars: Bar[]): string {
   const max = Math.max(1, ...bars.map((b) => b.value));
   return bars
     .map((b) => {
@@ -56,7 +56,7 @@ function barRows(bars: Bar[]): string {
     .join('');
 }
 
-function section(title: string, inner: string, footer?: string): string {
+export function section(title: string, inner: string, footer?: string): string {
   return `<section class="chart">
     <h3>${title}</h3>
     ${inner}

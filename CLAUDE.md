@@ -126,7 +126,21 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 9 — Ship (Phases 8.1–8.5 complete).** Update as we progress.
+> **Current phase: 10 — Collision Risk Analysis (10.1 complete; 10.2 next).**
+> Update as we progress.
+>
+> **Risk panel — spatial density (10.1):** new `risk.ts` adds a 4th dock button
+> ("Collision Risk", `ICONS.risk` = target/radar). It bins the catalog into
+> 50 km altitude shells (0–2000 km, LEO focus) and computes **number density
+> n(h)** = objects ÷ shell volume `4π/3 (r_out³ − r_in³)`, displayed in objects
+> per 10⁹ km³ via the reused `barRows`/`section` chart helpers (now exported
+> from `charts.ts`). Peak number density is **450–500 km (≈264 obj/10⁹ km³,
+> 7,778 objects)** — the Starlink operational band — vs. the raw-count
+> congested shell at 400–500 km; the volume weighting is the whole point. UI
+> copy is explicitly framed as educational/deterministic screening of the
+> current element set, **not** operational probability-of-collision. Above
+> 2,000 km is omitted (sparse by volume) with a note. Pure static computation;
+> `computeShellDensity()` is exported for the 10.2 kinetic model to reuse.
 >
 > **Active/inactive split + de-blue (post-8.5):** payloads are split into
 > **active** (15,266) vs **inactive** (2,777) using CelesTrak SATCAT
