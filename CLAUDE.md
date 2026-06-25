@@ -126,8 +126,25 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 10 — Collision Risk Analysis (10.1 complete; 10.2 next).**
-> Update as we progress.
+> **Current phase: 10 — Collision Risk Analysis (10.1–10.2 complete; 10.3
+> next).** Update as we progress.
+>
+> **Kinetic collision-rate model (10.2):** the worker now has an on-demand
+> `sample` path that emits **ECI velocity** triplets (km/s) — kept off the hot
+> per-frame tick (`PropagatorPool.sampleVelocities(time)`, separate
+> resolver/buffer from `tick`). `main.ts` samples once after the first position
+> tick and calls `risk.setKinetic(vel)`. `computeKineticRisk()` estimates
+> per-shell ⟨v_rel⟩ empirically from PAIR_SAMPLES=1500 random pairs of real
+> velocity vectors, with σ = π(r₁+r₂)² from `NOMINAL_RADIUS_KM` per type
+> (debris ~10 cm … rocket body ~3 m; upgradeable to SATCAT RCS_SIZE), then
+> rate ∝ n · N · ⟨σ·v_rel⟩. Renders a "Kinetic collision rate" chart (relative
+> index, peak = 100) + callout + a ranked top-3 shortlist for 10.3.
+> **Peak risk shell: 450–500 km, ⟨v_rel⟩ ≈ 10.1 km/s** — exactly the (4/3)·v
+> isotropic value for v≈7.6 km/s LEO speed, confirming the ECI velocity path.
+> Shortlist: 450–500 / 500–550 / 550–600 km. UI copy is explicit that the
+> gas-kinetic model overestimates absolute rates (correlated real orbits) and
+> is used only to *rank* shells. `buildRiskPanel` now returns
+> `{ element, setKinetic }`.
 >
 > **Risk panel — spatial density (10.1):** new `risk.ts` adds a 4th dock button
 > ("Collision Risk", `ICONS.risk` = target/radar). It bins the catalog into

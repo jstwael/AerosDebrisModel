@@ -16,6 +16,12 @@ export class PropagatorPool {
   private tickId = 0;
   private remaining = 0;
   private tickResolve: ((positions: Float64Array) => void) | null = null;
+  // Velocity sampling (collision-risk model) — separate state from the hot
+  // tick path so a one-off sample can't disturb in-flight position ticks.
+  private sampleId = 0;
+  private sampleRemaining = 0;
+  private sampleMerged = new Float64Array(0);
+  private sampleResolve: ((velocities: Float64Array) => void) | null = null;
 
   /** Default worker count: leave a core for the main/render thread. */
   static defaultWorkerCount(): number {
@@ -52,6 +58,17 @@ export class PropagatorPool {
           resolveInit();
           return;
         }
+        if (msg.type === 'sample') {
+          if (msg.id === this.sampleId && this.sampleResolve) {
+            this.sampleMerged.set(msg.velocities, offset);
+            if (--this.sampleRemaining === 0) {
+              const resolve = this.sampleResolve;
+              this.sampleResolve = null;
+              resolve(this.sampleMerged);
+            }
+          }
+          return;
+        }
         // tick result for the current in-flight tick
         if (msg.id === this.tickId && this.tickResolve) {
           this.merged.set(msg.positions, offset);
@@ -80,6 +97,27 @@ export class PropagatorPool {
       this.tickResolve = resolve;
       for (const worker of this.workers) {
         worker.postMessage({ type: 'tick', id, timeMs });
+      }
+    });
+  }
+
+  /**
+   * One-off: propagate the whole catalog to `time` and resolve with ECI
+   * velocity triplets (km/s) per object. Used by the collision-risk model to
+   * estimate relative velocities; not on the per-frame render path.
+   */
+  sampleVelocities(time: Date): Promise<Float64Array> {
+    const id = this.nextId++;
+    this.sampleId = id;
+    this.sampleRemaining = this.workers.length;
+    if (this.sampleMerged.length !== this.merged.length) {
+      this.sampleMerged = new Float64Array(this.merged.length);
+    }
+    const timeMs = time.getTime();
+    return new Promise((resolve) => {
+      this.sampleResolve = resolve;
+      for (const worker of this.workers) {
+        worker.postMessage({ type: 'sample', id, timeMs });
       }
     });
   }

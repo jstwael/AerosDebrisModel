@@ -13,7 +13,16 @@ export interface TickMessage {
   id: number;
   timeMs: number;
 }
-export type WorkerRequest = InitMessage | TickMessage;
+/**
+ * One-off request for ECI velocity vectors (km/s) — used by the collision-risk
+ * model to estimate relative velocities, not on the hot render path.
+ */
+export interface SampleMessage {
+  type: 'sample';
+  id: number;
+  timeMs: number;
+}
+export type WorkerRequest = InitMessage | TickMessage | SampleMessage;
 
 export interface InitDoneMessage {
   type: 'init-done';
@@ -27,7 +36,18 @@ export interface TickResultMessage {
   // failed/decayed propagation is encoded as NaN.
   positions: Float64Array;
 }
-export type WorkerResponse = InitDoneMessage | TickResultMessage;
+export interface SampleResultMessage {
+  type: 'sample';
+  id: number;
+  // Flat [vx, vy, vz] ECI velocity triplets (km/s) per satellite, in init
+  // order. Relative velocity between two objects is frame-correct in the
+  // inertial frame, so we emit ECI velocity unrotated (NaN on failure).
+  velocities: Float64Array;
+}
+export type WorkerResponse =
+  | InitDoneMessage
+  | TickResultMessage
+  | SampleResultMessage;
 
 const ctx = self as unknown as Worker;
 let satrecs: satellite.SatRec[] = [];
@@ -45,6 +65,32 @@ ctx.addEventListener('message', (e: MessageEvent<WorkerRequest>) => {
     );
     const done: InitDoneMessage = { type: 'init-done', count: satrecs.length };
     ctx.postMessage(done);
+    return;
+  }
+
+  if (msg.type === 'sample') {
+    // Velocity-only pass for the collision-risk model (one-off, not per frame).
+    const date = new Date(msg.timeMs);
+    const velocities = new Float64Array(satrecs.length * 3);
+    for (let i = 0; i < satrecs.length; i++) {
+      let vx = NaN;
+      let vy = NaN;
+      let vz = NaN;
+      const pv = satellite.propagate(satrecs[i], date);
+      if (pv && pv.velocity) {
+        const v = pv.velocity;
+        if (Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z)) {
+          vx = v.x; // ECI km/s — left unrotated (relative velocity is frame-correct)
+          vy = v.y;
+          vz = v.z;
+        }
+      }
+      velocities[i * 3] = vx;
+      velocities[i * 3 + 1] = vy;
+      velocities[i * 3 + 2] = vz;
+    }
+    const out: SampleResultMessage = { type: 'sample', id: msg.id, velocities };
+    ctx.postMessage(out, [velocities.buffer]);
     return;
   }
 

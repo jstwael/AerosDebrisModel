@@ -195,11 +195,15 @@ async function init(): Promise<void> {
     onEventInfo: (id) => showInfoCard(id, eventCounts[id] ?? 0),
   });
 
+  // Risk panel: density chart is static; the kinetic-rate section is filled in
+  // once the worker pool can sample velocities (see below).
+  const risk = buildRiskPanel(catalog);
+
   // Toolbar dock: panels hidden by default, opened on click (clean globe).
   buildDock([
     { id: 'filters', label: 'Filters', icon: ICONS.filter, element: panel.element },
     { id: 'charts', label: 'Charts', icon: ICONS.chart, element: buildChartsPanel(catalog) },
-    { id: 'risk', label: 'Collision Risk', icon: ICONS.risk, element: buildRiskPanel(catalog) },
+    { id: 'risk', label: 'Collision Risk', icon: ICONS.risk, element: risk.element },
     { id: 'about', label: 'About', icon: ICONS.info, element: buildAboutPanel(catalog.length) },
   ]);
 
@@ -293,6 +297,13 @@ async function init(): Promise<void> {
   });
 
   await update(Cesium.JulianDate.toDate(start));
+
+  // Phase 10.2: one-off velocity sample feeds the kinetic collision-rate model.
+  // Runs after the first position tick so it doesn't delay the globe appearing.
+  void pool
+    .sampleVelocities(Cesium.JulianDate.toDate(start))
+    .then((vel) => risk.setKinetic(vel))
+    .catch(console.error);
 
   // ISS accuracy check vs. a live tracker (external API) — opt-in via
   // ?validate-iss. Confirmed PASS on 2026-06-24 (Δlat 0.020°, Δlon 0.016°).

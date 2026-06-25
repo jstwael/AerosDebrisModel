@@ -509,6 +509,20 @@ html, body {
   opacity: 0.6;
 }
 
+.risk-rank {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.risk-rank b {
+  color: #ffb454;
+}
+
+#risk-kinetic {
+  margin-top: 18px;
+}
+
 /* ---- Zoom control ---- */
 #zoom {
   position: absolute;
