@@ -128,6 +128,14 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 
 > **Current phase: 9 — Ship (Phases 8.1–8.5 complete).** Update as we progress.
 >
+> **Active/inactive split + de-blue (post-8.5):** payloads are split into
+> **active** (15,266) vs **inactive** (2,777) using CelesTrak SATCAT
+> `OPS_STATUS_CODE` (active = +/P/B/S/X), joined into `catalog.json` at fetch
+> time (`fetchOpsStatus` in fetch-catalog.js). `ObjectType` is now 5 categories.
+> Palette reworked to drop blue entirely (active green / inactive gold / RB
+> orange / debris red / unknown grey; regime + UI accents de-blued too) — only
+> the Earth's oceans are blue. Refresh requires re-running `fetch-catalog.js`.
+>
 > **UX pass (post-8.5):** zoom +/- control (`#zoom`, bottom-right) plus
 > confirmed scroll-zoom; named-event colors re-keyed to be distinct from the
 > type palette (Fengyun magenta / Cosmos 2251 violet / Iridium teal /

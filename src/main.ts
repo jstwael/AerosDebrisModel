@@ -101,7 +101,7 @@ async function init(): Promise<void> {
   // collection.show); applyPositions only shows a point if pointVisible[i].
   const pointVisible: boolean[] = new Array(catalog.length).fill(true);
 
-  const typeCounts = { payload: 0, 'rocket-body': 0, debris: 0, unknown: 0 } as Record<ObjectType, number>;
+  const typeCounts = Object.fromEntries(OBJECT_TYPES.map((t) => [t, 0])) as Record<ObjectType, number>;
   const regimeCounts = { LEO: 0, MEO: 0, GEO: 0, HEO: 0 } as Record<OrbitRegime, number>;
   const eventCounts: Record<string, number> = {};
 

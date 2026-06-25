@@ -51,7 +51,7 @@ html, body {
 }
 
 .dock-btn.active {
-  background: #2f6df0;
+  background: #2eb88c;
   color: #fff;
 }
 
@@ -268,7 +268,7 @@ html, body {
 .filter-row input[type='checkbox'] {
   flex: none;
   margin: 0;
-  accent-color: #4ea3ff;
+  accent-color: #2eb88c;
   cursor: pointer;
 }
 
@@ -351,7 +351,7 @@ html, body {
   display: block;
   height: 100%;
   min-width: 1px;
-  background: #5aa9ff;
+  background: #3fae93;
   border-radius: 2px;
 }
 
@@ -472,12 +472,12 @@ html, body {
 .year-bar {
   flex: 1;
   min-height: 1px;
-  background: #4ea3ff;
+  background: #3fae93;
   border-radius: 1px 1px 0 0;
 }
 
 .year-bar:hover {
-  background: #8cc4ff;
+  background: #6fd6bb;
 }
 
 .year-axis {

@@ -1,22 +1,33 @@
 import { CLOUDS } from './clouds';
 
-export type ObjectType = 'payload' | 'rocket-body' | 'debris' | 'unknown';
+export type ObjectType =
+  | 'active-payload'
+  | 'inactive-payload'
+  | 'rocket-body'
+  | 'debris'
+  | 'unknown';
 export type OrbitRegime = 'LEO' | 'MEO' | 'GEO' | 'HEO';
 
-/** Display label + point/legend color per object type (default color scheme). */
+// Color scheme (deliberately no blue): a warm "functional → junk" gradient.
+/** Display label + point/legend color per object type. */
 export const TYPE_STYLE: Record<ObjectType, { label: string; color: string }> = {
-  payload: { label: 'Payloads', color: '#4ea3ff' },
-  'rocket-body': { label: 'Rocket bodies', color: '#f6b73c' },
+  'active-payload': { label: 'Active payloads', color: '#2fd968' },
+  'inactive-payload': { label: 'Inactive payloads', color: '#f2c14e' },
+  'rocket-body': { label: 'Rocket bodies', color: '#ef8e3a' },
   debris: { label: 'Debris', color: '#ff5d5d' },
   unknown: { label: 'Unknown', color: '#9aa3af' },
 };
 
 export const OBJECT_TYPES: ObjectType[] = [
-  'payload',
+  'active-payload',
+  'inactive-payload',
   'rocket-body',
   'debris',
   'unknown',
 ];
+
+// CelesTrak SATCAT OPS_STATUS_CODEs that count as operational ("active").
+const ACTIVE_OPS = new Set(['+', 'P', 'B', 'S', 'X']);
 
 /**
  * Raw OMM record as returned by Space-Track's `gp` class (numeric fields may
@@ -47,6 +58,8 @@ export interface OmmRecord {
   APOAPSIS: number | string | null;
   PERIAPSIS: number | string | null;
   PERIOD: number | string | null;
+  /** CelesTrak SATCAT operational status code (joined at fetch time). */
+  OPS_STATUS: string;
 }
 
 /** A catalog object: the raw OMM (for propagation) plus derived metadata. */
@@ -65,15 +78,18 @@ export interface CatalogObject {
 const MU = 398600.4418; // km^3 / s^2
 const RE = 6378.137; // km
 
-const TYPE_MAP: Record<string, ObjectType> = {
-  PAYLOAD: 'payload',
-  'ROCKET BODY': 'rocket-body',
-  DEBRIS: 'debris',
-  UNKNOWN: 'unknown',
-};
-
-function normalizeType(t: string): ObjectType {
-  return TYPE_MAP[t] ?? 'unknown';
+/** Object type, splitting payloads into active vs. inactive by SATCAT status. */
+function normalizeType(omm: OmmRecord): ObjectType {
+  switch (omm.OBJECT_TYPE) {
+    case 'PAYLOAD':
+      return ACTIVE_OPS.has(omm.OPS_STATUS) ? 'active-payload' : 'inactive-payload';
+    case 'ROCKET BODY':
+      return 'rocket-body';
+    case 'DEBRIS':
+      return 'debris';
+    default:
+      return 'unknown';
+  }
 }
 
 /** Mean orbital altitude (km) from mean motion — fallback when apo/peri absent. */
@@ -132,7 +148,7 @@ export function toCatalogObject(omm: OmmRecord): CatalogObject {
     omm,
     noradId: Number(omm.NORAD_CAT_ID),
     name: omm.OBJECT_NAME,
-    type: normalizeType(omm.OBJECT_TYPE),
+    type: normalizeType(omm),
     regime: classifyRegime(omm),
     country: omm.COUNTRY_CODE ?? 'TBD',
     launchYear: launchYearOf(omm.LAUNCH_DATE),

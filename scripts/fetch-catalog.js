@@ -56,6 +56,26 @@ function getCredentials() {
   return { identity, password };
 }
 
+// CelesTrak SATCAT is free + redistributable; it carries OPS_STATUS_CODE, which
+// Space-Track's gp class does not. We use it only to split payloads into
+// active vs. inactive. Returns a map NORAD_CAT_ID -> OPS_STATUS_CODE.
+async function fetchOpsStatus() {
+  const res = await fetch('https://celestrak.org/pub/satcat.csv');
+  if (!res.ok) throw new Error(`SATCAT fetch failed: HTTP ${res.status}`);
+  const text = await res.text();
+  const lines = text.split('\n');
+  const header = lines[0].split(',');
+  const iNorad = header.indexOf('NORAD_CAT_ID');
+  const iOps = header.indexOf('OPS_STATUS_CODE');
+  const map = {};
+  for (let i = 1; i < lines.length; i++) {
+    const f = lines[i].split(',');
+    const norad = f[iNorad];
+    if (norad && /^\d+$/.test(norad)) map[norad] = (f[iOps] || '').trim();
+  }
+  return map;
+}
+
 async function login(identity, password) {
   const body = new URLSearchParams({ identity, password });
   const res = await fetch(LOGIN_URL, { method: 'POST', body });
@@ -79,10 +99,15 @@ async function main() {
   const raw = await res.json();
   console.log(`  received ${raw.length} objects`);
 
-  // Trim each record to the fields we actually use.
+  console.log('Fetching CelesTrak SATCAT for operational status...');
+  const opsStatus = await fetchOpsStatus();
+
+  // Trim each record to the fields we actually use, plus OPS_STATUS (for the
+  // active/inactive payload split) joined from the SATCAT by NORAD id.
   const catalog = raw.map((o) => {
     const t = {};
     for (const k of KEEP) t[k] = o[k];
+    t.OPS_STATUS = opsStatus[String(o.NORAD_CAT_ID)] ?? '';
     return t;
   });
 

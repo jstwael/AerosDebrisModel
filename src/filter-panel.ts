@@ -39,7 +39,7 @@ export function buildFilterPanel(
   cb: FilterCallbacks,
 ): FilterPanel {
   const state: FilterState = {
-    types: { payload: true, 'rocket-body': true, debris: true, unknown: true },
+    types: Object.fromEntries(OBJECT_TYPES.map((t) => [t, true])) as Record<ObjectType, boolean>,
     regimes: { LEO: true, MEO: true, GEO: true, HEO: true },
     highlight: false,
   };

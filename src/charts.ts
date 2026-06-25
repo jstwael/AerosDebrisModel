@@ -9,10 +9,10 @@ import {
 
 const REGIME_ORDER: OrbitRegime[] = ['LEO', 'MEO', 'GEO', 'HEO'];
 const REGIME_COLOR: Record<OrbitRegime, string> = {
-  LEO: '#4ea3ff',
-  MEO: '#7c5cff',
-  GEO: '#f6b73c',
-  HEO: '#ff5d5d',
+  LEO: '#3ecf8e',
+  MEO: '#b06bff',
+  GEO: '#f2c14e',
+  HEO: '#ff7a7a',
 };
 
 // Friendly names for the most common Space-Track country/operator codes.

@@ -6,12 +6,19 @@ export interface Definition {
 }
 
 export const TYPE_DEFINITIONS: Record<ObjectType, Definition> = {
-  payload: {
-    title: 'Payload',
+  'active-payload': {
+    title: 'Active payload',
     body:
-      'An operational or defunct spacecraft — satellites, crewed vehicles, and ' +
-      'probes. These are the functional objects a launch is meant to deliver ' +
-      'to orbit.',
+      'A spacecraft still operational — satellites, crewed vehicles, and ' +
+      'probes that are functioning (per the CelesTrak SATCAT status). These ' +
+      'are the objects currently doing useful work in orbit.',
+  },
+  'inactive-payload': {
+    title: 'Inactive payload',
+    body:
+      'A spacecraft that has been retired, failed, or has no reported ' +
+      'operational status. Still intact, but no longer functioning — and a ' +
+      'lasting collision hazard until it re-enters.',
   },
   'rocket-body': {
     title: 'Rocket body',
