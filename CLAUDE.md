@@ -126,9 +126,21 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 8.1 (Phases 1–8 complete).** Update this line as we progress.
+> **Current phase: 8.2 (Phase 8.1 complete).** Update this line as we progress.
 > Scope expanded to the full catalog; decisions locked 2026-06-24: full catalog
 > (~28k), named events kept as a highlighted layer, default color **by object type**.
+>
+> **Data source decision (8.1):** full catalog comes from **Space-Track** (`gp`
+> class, OMM JSON, 31,687 on-orbit objects) — kept **private/local-only**
+> (`public/data/catalog.json` is gitignored per Space-Track ToS; public deploy
+> will use the redistributable CelesTrak set). Credentials live in gitignored
+> `scripts/spacetrack.local.json`. Refresh with `node scripts/fetch-catalog.js`.
+>
+> **Catalog (8.1):** 31,687 objects — 18,043 payload / 2,197 rocket body /
+> 10,221 debris / 1,226 unknown; regime LEO 27,424 / MEO 722 / GEO 1,670 /
+> HEO 1,871; launch years 1958–2026; 104 countries. OMM→`json2satrec` ISS check
+> matches the TLE path exactly (Δ 0.0000°). Named events are identified inside
+> the catalog by INTLDES prefix (e.g. Fengyun-1C = `1999-025*`).
 >
 > **Most congested shell (Phase 6):** 800–900 km with 884 objects (peak), driven by the Fengyun-1C ~865 km and Iridium/Cosmos-2251 ~790 km shells — within the expected 700–1000 km band.
 >

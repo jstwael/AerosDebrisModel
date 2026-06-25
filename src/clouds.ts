@@ -7,6 +7,9 @@ export interface DebrisCloud {
   color: string;
   /** Short blurb for the legend tooltip. */
   event: string;
+  /** International-designator prefix that identifies this event's fragments
+   *  inside the full catalog (e.g. '1999-025' → Fengyun-1C and its debris). */
+  intlDesPrefix: string;
   /** Event date, for the info card. */
   date: string;
   /** Nominal shell altitude (km), for the info card. */
@@ -24,6 +27,7 @@ export const CLOUDS: DebrisCloud[] = [
     file: '/data/fengyun-1c-debris.txt',
     color: '#ff3b46',
     event: '2007 Chinese anti-satellite test (~865 km)',
+    intlDesPrefix: '1999-025',
     date: '11 Jan 2007',
     altitudeKm: 865,
     summary:
@@ -38,6 +42,7 @@ export const CLOUDS: DebrisCloud[] = [
     file: '/data/cosmos-2251-debris.txt',
     color: '#c46bff',
     event: '2009 Iridium–Cosmos collision (~790 km)',
+    intlDesPrefix: '1993-036',
     date: '10 Feb 2009',
     altitudeKm: 790,
     summary:
@@ -52,6 +57,7 @@ export const CLOUDS: DebrisCloud[] = [
     file: '/data/iridium-33-debris.txt',
     color: '#33d6ff',
     event: '2009 Iridium–Cosmos collision (~790 km)',
+    intlDesPrefix: '1997-051',
     date: '10 Feb 2009',
     altitudeKm: 790,
     summary:
@@ -65,6 +71,7 @@ export const CLOUDS: DebrisCloud[] = [
     file: '/data/cosmos-1408-debris.txt',
     color: '#ff9e2c',
     event: '2021 Russian anti-satellite test (~480 km)',
+    intlDesPrefix: '1982-092',
     date: '15 Nov 2021',
     altitudeKm: 480,
     summary:

@@ -12,6 +12,14 @@ dist
 dist-ssr
 *.local
 
+# Space-Track credentials — NEVER commit
+scripts/spacetrack.local.json
+.env
+
+# Space-Track full catalog data — private per Space-Track ToS, keep local only
+public/data/catalog.json
+public/data/catalog.meta.json
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
