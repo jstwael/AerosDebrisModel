@@ -419,3 +419,71 @@ html, body {
   font-size: 12px;
   opacity: 0.6 !important;
 }
+
+/* ---- Charts drawer ---- */
+#charts {
+  width: 320px;
+}
+
+.chart {
+  margin-bottom: 18px;
+}
+
+.chart:last-child {
+  margin-bottom: 0;
+}
+
+.chart h3 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.6;
+}
+
+.chart-label {
+  flex: none;
+  width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+.chart-footer {
+  margin: 10px 0 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.chart-footer b {
+  color: #ff8a8a;
+}
+
+.year-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 64px;
+}
+
+.year-bar {
+  flex: 1;
+  min-height: 1px;
+  background: #4ea3ff;
+  border-radius: 1px 1px 0 0;
+}
+
+.year-bar:hover {
+  background: #8cc4ff;
+}
+
+.year-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 10px;
+  opacity: 0.5;
+}

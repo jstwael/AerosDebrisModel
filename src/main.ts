@@ -13,6 +13,7 @@ import { PropagatorPool } from './propagator-pool';
 import { buildFilterPanel, type FilterState } from './filter-panel';
 import { buildDock, ICONS } from './dock';
 import { buildAboutPanel } from './about-panel';
+import { buildChartsPanel } from './charts';
 import { showInfoCard } from './info-card';
 import { CLOUDS } from './clouds';
 import { loadTleFile } from './tle-parser';
@@ -182,6 +183,7 @@ async function init(): Promise<void> {
   // Toolbar dock: panels hidden by default, opened on click (clean globe).
   buildDock([
     { id: 'filters', label: 'Filters', icon: ICONS.filter, element: panel.element },
+    { id: 'charts', label: 'Charts', icon: ICONS.chart, element: buildChartsPanel(catalog) },
     { id: 'about', label: 'About', icon: ICONS.info, element: buildAboutPanel(catalog.length) },
   ]);
 

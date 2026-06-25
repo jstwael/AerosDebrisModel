@@ -64,4 +64,6 @@ export const ICONS = {
     '<path fill="currentColor" d="M3 5h18a1 1 0 0 1 .8 1.6L15 14.5V20a1 1 0 0 1-1.5.87l-3-1.7A1 1 0 0 1 10 18.3v-3.8L2.2 6.6A1 1 0 0 1 3 5z"/>',
   info:
     '<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 11v5M12 7.5h.01"/>',
+  chart:
+    '<path fill="currentColor" d="M4 13h3v7H4zM10.5 8h3v12h-3zM17 4h3v16h-3z"/>',
 } as const;

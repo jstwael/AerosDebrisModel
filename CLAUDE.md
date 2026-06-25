@@ -126,7 +126,15 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 8.5 (Phase 8.4 complete).** Update this line as we progress.
+> **Current phase: 9 — Ship (Phases 8.1–8.5 complete).** Update as we progress.
+>
+> **Charts (8.5):** `charts.ts` builds an on-demand drawer (3rd dock button) —
+> by type, by regime, altitude shells (with congested-shell callout), top
+> countries/operators, and launch-year bars; computed once from the catalog.
+> Full-catalog congested shell is now **400–500 km (8,277 objects)** — the
+> mega-constellation (Starlink) band, vs. the 800–900 km debris shell in the
+> four-cloud MVP. Top operators: US 16,405 / Russia-CIS 5,658 / China 5,434.
+> Dead `histogram.ts` removed.
 >
 > **UI redesign (8.4):** left icon **dock** (`dock.ts`) toggles floating
 > `.panel`s; all panels hidden by default → unobstructed globe. Filters panel
