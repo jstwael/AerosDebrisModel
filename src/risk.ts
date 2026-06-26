@@ -1,5 +1,6 @@
 import { altitudeKm, type CatalogObject, type ObjectType } from './catalog';
 import { barRows, section, type Bar } from './charts';
+import { runSieve, buildFunnel, type SieveResultData } from './sieve';
 
 // --- Phase 10: collision-risk analysis (Method 1, density-first) ------------
 // 10.1 — spatial density profile: bin the catalog into thin altitude shells and
@@ -204,9 +205,9 @@ function densitySection(shells: ShellDensity[], peak: number, above: number): st
   );
 }
 
-/** Build the Phase 10.2 kinetic-rate section once velocities are available. */
-function kineticSection(catalog: CatalogObject[], velEci: Float64Array): string {
-  const { shells, peak, ranked } = computeKineticRisk(catalog, velEci);
+/** Build the Phase 10.2 kinetic-rate section from a computed risk result. */
+function kineticSection(risk: ReturnType<typeof computeKineticRisk>): string {
+  const { shells, peak, ranked } = risk;
   const peakShell = shells[peak];
   const maxRate = peakShell.rate || 1;
 
@@ -252,9 +253,63 @@ export interface RiskPanel {
   element: HTMLElement;
   /** Fill in the Phase 10.2 kinetic section once velocities are sampled. */
   setKinetic(velEci: Float64Array): void;
+  /** Latest Phase 10.3 sieve result, once the user has run it (for 10.4). */
+  sieveResult?: SieveResultData;
 }
 
-/** Build the on-demand Risk panel (density now; kinetic rate filled in async). */
+/** Build the Phase 10.3 sieve section: a button that screens the top shells. */
+function mountSieveSection(
+  slot: Element,
+  catalog: CatalogObject[],
+  ranked: ShellRisk[],
+  api: RiskPanel,
+): void {
+  const top = ranked.slice(0, 3).map((s) => ({
+    index: s.index,
+    altInner: s.altInner,
+    altOuter: s.altOuter,
+  }));
+  const label = top.map((s) => `${s.altInner}–${s.altOuter} km`).join(', ');
+
+  slot.innerHTML = `
+    <section class="chart">
+      <h3>Candidate sieve <span class="hist-unit">Phase 10.3</span></h3>
+      <p class="risk-sieve-lead">
+        Screen the top ${top.length} shells (${label}) for object pairs whose
+        orbits can ever come close, using two cheap geometric filters
+        (perigee/apogee overlap, then orbit-path MOID) in Web Workers.
+      </p>
+      <button class="risk-btn" type="button">Run candidate sieve</button>
+      <p class="risk-progress" hidden></p>
+      <div class="risk-results"></div>
+    </section>`;
+
+  const btn = slot.querySelector('.risk-btn') as HTMLButtonElement;
+  const progress = slot.querySelector('.risk-progress') as HTMLElement;
+  const results = slot.querySelector('.risk-results') as HTMLElement;
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    progress.hidden = false;
+    progress.textContent = 'Screening… 0%';
+    results.innerHTML = '';
+    try {
+      const res = await runSieve(catalog, top, {}, (f) => {
+        progress.textContent = `Screening… ${Math.round(f * 100)}%`;
+      });
+      api.sieveResult = res;
+      progress.hidden = true;
+      results.innerHTML = buildFunnel(res);
+    } catch (err) {
+      console.error(err);
+      progress.textContent = 'Sieve failed — see console.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
+/** Build the on-demand Risk panel (density now; kinetic + sieve filled async). */
 export function buildRiskPanel(catalog: CatalogObject[]): RiskPanel {
   const { shells, above, peak } = computeShellDensity(catalog);
 
@@ -264,21 +319,27 @@ export function buildRiskPanel(catalog: CatalogObject[]): RiskPanel {
     <h2>Collision Risk</h2>
     <p class="risk-intro">
       Educational, deterministic screening of the current element set — not an
-      operational probability-of-collision estimate. We start by mapping where
-      objects are densest, then estimate a kinetic collision rate to rank the
-      shells worth screening for close approaches.
+      operational probability-of-collision estimate. We map where objects are
+      densest, estimate a kinetic collision rate to rank the shells, then sieve
+      the busiest ones down to a tractable set of close-approach candidates.
     </p>
     ${densitySection(shells, peak, above)}
     <div id="risk-kinetic">${section(
       'Kinetic collision rate',
       '<p class="risk-note">Sampling orbital velocities…</p>',
     )}</div>
+    <div id="risk-sieve"></div>
   `;
 
+  const api: RiskPanel = { element: el, setKinetic };
+
   function setKinetic(velEci: Float64Array): void {
-    const slot = el.querySelector('#risk-kinetic');
-    if (slot) slot.innerHTML = kineticSection(catalog, velEci);
+    const risk = computeKineticRisk(catalog, velEci);
+    const kSlot = el.querySelector('#risk-kinetic');
+    if (kSlot) kSlot.innerHTML = kineticSection(risk);
+    const sSlot = el.querySelector('#risk-sieve');
+    if (sSlot) mountSieveSection(sSlot, catalog, risk.ranked, api);
   }
 
-  return { element: el, setKinetic };
+  return api;
 }

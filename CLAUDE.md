@@ -126,8 +126,29 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 10 — Collision Risk Analysis (10.1–10.2 complete; 10.3
+> **Current phase: 10 — Collision Risk Analysis (10.1–10.3 complete; 10.4
 > next).** Update as we progress.
+>
+> **Candidate sieve (10.3):** new `sieve.worker.ts` + `sieve.ts` run two cheap,
+> **time-independent geometric** pre-filters over the pair space of the top-3
+> risk shells (from 10.2's `ranked`) — **no propagation, pure Keplerian
+> geometry** derived once on the main thread and broadcast to N workers:
+> (1) **perigee/apogee** radial-band overlap (Hoots filter 1), (2) **orbit-path
+> / MOID** = minimum track-to-track distance along the mutual node line
+> û = n̂₁×n̂₂, evaluating each orbit's radius where it crosses ±û
+> (`r = p/(1+e·(û·p̂))`). Both **O(1)/pair**, sharded via a chunk queue with a
+> progress callback. On-demand **"Run candidate sieve"** button in the Risk
+> panel → renders a **funnel** (raw → after radial → after MOID) via the reused
+> chart helpers. **Result: 11,771 objects → 69.3M raw pairs → 22.3M (32%) after
+> radial → 19.5M after MOID, in ~2–3 s.** Key honest finding: in these dense,
+> near-circular co-altitude shells **MOID ≈ |Δaltitude|**, so the two filters
+> nearly coincide and prune only modestly — most survivors genuinely have
+> crossing tracks, so the *decisive* cut must come from a **time filter** in
+> 10.4. `runSieve()` caps the stored survivor list at 100k (funnel counts are
+> exact); 10.4 will **fuse** geometry+time in-worker so the 19.5M set is never
+> materialised. `buildRiskPanel` gains `sieveResult?` for 10.4. Validated
+> n̂⊥p̂ and the circular-orbit MOID==radial identity. (`Int32Array` survivor
+> pairs are catalog indices.)
 >
 > **Kinetic collision-rate model (10.2):** the worker now has an on-demand
 > `sample` path that emits **ECI velocity** triplets (km/s) — kept off the hot
