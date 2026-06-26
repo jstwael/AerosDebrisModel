@@ -126,12 +126,29 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 11 — Accuracy (roadmap 11.1–11.6; 11.1 complete).** A phased
-> effort to move the model from "illustrative" to "physically rigorous +
+> **Current phase: 11 — Accuracy (roadmap 11.1–11.6; 11.1–11.2 complete).** A
+> phased effort to move the model from "illustrative" to "physically rigorous +
 > validated." Order: 11.1 validation baseline ✓ · 11.2 residence-time spatial
-> density · 11.3 Kessler flux rate + SATCAT RCS sizes · 11.4 exhaustive
-> conjunction screening (analytic time filter) · 11.5 probability of collision
-> (covariance/Pc) · 11.6 propagation/data currency + final re-validation.
+> density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes · 11.4 exhaustive
+> conjunction screening (analytic time filter — the big recall fix the 11.1
+> baseline exposed) · 11.5 probability of collision (covariance/Pc) · 11.6
+> propagation/data currency + final re-validation.
+>
+> **Residence-time spatial density (11.2):** `computeShellDensity` no longer bins
+> each object into one mean-altitude shell. Instead each object contributes to
+> every shell it sweeps through, weighted by the **fraction of its orbital
+> period** spent there (Kepler's 2nd law — more time near apogee). The cumulative
+> residence below radius r is `M/π` where `cos E = (a−r)/(a·e)`, `M = E − e·sinE`;
+> `residenceFraction` differences it across each shell. Near-circular orbits
+> (e<1e-6) stay in their one shell, so dense LEO is unchanged (peak still
+> 450–500 km, ~264/10⁹ km³, 7,786 residence-equivalents ≈ the old 7,778 count) —
+> a good consistency check — while eccentric/decaying orbits now spread
+> correctly. `ShellDensity` gained optional `effectiveCount`; the panel reports
+> "object-equivalents by residence time" and the note explains the weighting.
+> Validated in-page: residence fractions over all shells sum to 1.000, upper
+> half (near apogee) 52.6% > lower half 47.4%, boundaries 0/1. Reuses
+> `objectGeom` from sieve for (a,e). (Density only — the 10.2 kinetic binning is
+> still mean-altitude; folding residence into the rate is part of 11.3.)
 >
 > **Validation baseline (11.1):** new `src/validation.ts`, opt-in via `?validate`
 > (dynamic import, dev overlay + progress). Three self-contained checks:

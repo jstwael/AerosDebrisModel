@@ -1,6 +1,6 @@
 import { altitudeKm, type CatalogObject, type ObjectType } from './catalog';
 import { barRows, section, type Bar } from './charts';
-import { runSieve, buildFunnel, type SieveResultData } from './sieve';
+import { runSieve, buildFunnel, objectGeom, type SieveResultData } from './sieve';
 import { runConjunctions, buildConjReport, type Approach } from './conjunction';
 
 // --- Phase 10: collision-risk analysis (Method 1, density-first) ------------
@@ -45,44 +45,97 @@ function shellVolume(altInner: number, altOuter: number): number {
   return (4 * Math.PI / 3) * (rOut ** 3 - rIn ** 3);
 }
 
+// --- Phase 11.2: residence-time spatial density -----------------------------
+// A satellite on an eccentric orbit doesn't live in one shell — it sweeps from
+// perigee to apogee, lingering near apogee (Kepler's 2nd law). The physically
+// correct spatial density weights each object's contribution to a shell by the
+// fraction of its orbital period spent there, not a single mean-altitude bin.
+//
+// Fraction of the period spent with geocentric radius ≤ r, for an orbit (a,e):
+// with the eccentric anomaly E where cos E = (a − r)/(a·e) and the mean anomaly
+// M = E − e·sin E, that cumulative fraction over a full period is M/π (perigee
+// M=0 → apogee M=π retraces the same radii on the way back).
+
+/** Cumulative fraction of the orbital period spent at geocentric radius ≤ r. */
+function residenceBelow(a: number, e: number, r: number): number {
+  const rp = a * (1 - e);
+  const ra = a * (1 + e);
+  if (r <= rp) return 0;
+  if (r >= ra) return 1;
+  let cosE = (a - r) / (a * e);
+  if (cosE > 1) cosE = 1;
+  else if (cosE < -1) cosE = -1;
+  const E = Math.acos(cosE);
+  return (E - e * Math.sin(E)) / Math.PI;
+}
+
+/** Fraction of the period an orbit (a,e) spends with radius in [rLo, rHi]. */
+function residenceFraction(a: number, e: number, rLo: number, rHi: number): number {
+  return residenceBelow(a, e, rHi) - residenceBelow(a, e, rLo);
+}
+
 export interface ShellDensity {
   /** Bin index (shell = [index*SHELL_KM, (index+1)*SHELL_KM) km). */
   index: number;
   altInner: number;
   altOuter: number;
   count: number;
+  /** Residence-time-weighted object-equivalents resident in the shell. */
+  effectiveCount?: number;
   /** Shell volume (km³). */
   volume: number;
   /** Number density in objects per 10⁹ km³. */
   density: number;
 }
 
-/** Bin the catalog into altitude shells and compute number density per shell. */
+/**
+ * Bin the catalog into altitude shells and compute residence-time number
+ * density per shell: each object contributes the fraction of its period spent
+ * in the shell, so eccentric orbits spread across the shells they sweep through.
+ */
 export function computeShellDensity(catalog: CatalogObject[]): {
   shells: ShellDensity[];
   above: number;
   peak: number;
 } {
   const nBins = MAX_KM / SHELL_KM;
-  const counts = new Array<number>(nBins).fill(0);
-  let above = 0;
+  const counts = new Array<number>(nBins).fill(0); // raw mean-altitude counts
+  const eff = new Array<number>(nBins).fill(0); // residence-weighted
+  let above = 0; // objects whose perigee never dips into the profile
 
   for (const o of catalog) {
-    const a = altitudeKm(o.omm);
-    if (!Number.isFinite(a) || a < 0) continue;
-    if (a >= MAX_KM) {
+    const g = objectGeom(o.omm);
+    const a = (g.rp + g.ra) / 2;
+    const e = g.ecc;
+    if (!Number.isFinite(a) || a <= 0) continue;
+    if (g.rp - RE >= MAX_KM) {
       above++;
       continue;
     }
-    counts[Math.floor(a / SHELL_KM)]++;
+
+    const meanAlt = a - RE;
+    if (meanAlt >= 0 && meanAlt < MAX_KM) counts[Math.floor(meanAlt / SHELL_KM)]++;
+
+    if (e < 1e-6) {
+      // Circular: all residence in the shell holding its (single) altitude.
+      if (meanAlt >= 0 && meanAlt < MAX_KM) eff[Math.floor(meanAlt / SHELL_KM)] += 1;
+      continue;
+    }
+    // Distribute over the shells the orbit actually sweeps through.
+    const iLo = Math.max(0, Math.floor((g.rp - RE) / SHELL_KM));
+    const iHi = Math.min(nBins - 1, Math.floor((g.ra - RE) / SHELL_KM));
+    for (let i = iLo; i <= iHi; i++) {
+      const f = residenceFraction(a, e, RE + i * SHELL_KM, RE + (i + 1) * SHELL_KM);
+      if (f > 0) eff[i] += f;
+    }
   }
 
-  const shells: ShellDensity[] = counts.map((count, index) => {
+  const shells: ShellDensity[] = eff.map((effectiveCount, index) => {
     const altInner = index * SHELL_KM;
     const altOuter = altInner + SHELL_KM;
     const volume = shellVolume(altInner, altOuter);
-    const density = (count / volume) * DENSITY_SCALE;
-    return { index, altInner, altOuter, count, volume, density };
+    const density = (effectiveCount / volume) * DENSITY_SCALE;
+    return { index, altInner, altOuter, count: counts[index], effectiveCount, volume, density };
   });
 
   let peak = 0;
@@ -185,10 +238,11 @@ function densitySection(shells: ShellDensity[], peak: number, above: number): st
       highlight: i === peak,
     });
   }
+  const eff = peakShell.effectiveCount ?? peakShell.count;
   const footer =
     `Peak number density: <b>${peakShell.altInner}–${peakShell.altOuter} km</b> ` +
     `at ~${peakShell.density.toFixed(0)} objects per 10⁹ km³ ` +
-    `(${peakShell.count.toLocaleString()} objects in this 50 km shell).`;
+    `(~${eff.toFixed(0)} object-equivalents by residence time in this 50 km shell).`;
 
   return (
     section(
@@ -197,11 +251,13 @@ function densitySection(shells: ShellDensity[], peak: number, above: number): st
       footer,
     ) +
     `<p class="risk-note">
-      Density divides each 50 km shell's object count by its <em>volume</em>, so
-      the busiest shell here can differ from the tallest bar in the raw altitude
-      histogram. Shells thin out with altitude, so the densest band sits in low
-      Earth orbit. ${above.toLocaleString()} objects orbit above ${MAX_KM} km
-      (sparse by volume) and are omitted from this profile.
+      Density divides each 50 km shell's population by its <em>volume</em>, and
+      weights each object by the fraction of its orbit's period spent in the
+      shell (residence time) — so an eccentric object that merely sweeps through
+      is counted in proportion to the time it lingers there, not as a whole
+      object in its mean-altitude bin. Shells thin out with altitude, so the
+      densest band sits in low Earth orbit. ${above.toLocaleString()} objects
+      have their perigee above ${MAX_KM} km and never enter this profile.
     </p>`
   );
 }
