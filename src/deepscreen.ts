@@ -1,4 +1,4 @@
-import { altitudeKm, type CatalogObject } from './catalog';
+import { altitudeKm, NOMINAL_RADIUS_KM, type CatalogObject } from './catalog';
 import { PropagatorPool } from './propagator-pool';
 import type { ShellRange } from './sieve';
 import { assembleConjResult, type ConjResultData } from './conjunction';
@@ -64,6 +64,7 @@ export async function runDeepScreen(
   const indexMap = candidateIndices(catalog, shells);
   const M = indexMap.length;
   const records = indexMap.map((ci) => catalog[ci].omm);
+  const radii = Float64Array.from(indexMap, (ci) => NOMINAL_RADIUS_KM[catalog[ci].type]);
 
   const workerCount = Math.min(PropagatorPool.defaultWorkerCount(), Math.max(1, M));
   const workers: Worker[] = [];
@@ -84,7 +85,7 @@ export async function runDeepScreen(
             }
           };
           w.addEventListener('message', onInit);
-          w.postMessage({ type: 'init', records, t0Ms });
+          w.postMessage({ type: 'init', records, radii, t0Ms });
         }),
     ),
   );

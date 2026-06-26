@@ -126,13 +126,30 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4 complete).** A
+> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4–11.5 complete).** A
 > phased effort to move the model from "illustrative" to "physically rigorous +
 > validated." Order: 11.1 validation baseline ✓ · 11.2 residence-time spatial
 > density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes (RCS part needs a
 > re-fetch; deferred) · 11.4 exhaustive conjunction screening ✓ (analytic time
-> filter, built → validated → scaled) · 11.5 probability of collision
+> filter, built → validated → scaled) · 11.5 probability of collision ✓
 > (covariance/Pc) · 11.6 propagation/data currency + final re-validation.
+>
+> **Probability of collision (11.5):** new `src/pc.ts` — `collisionProbability`
+> turns each deep-screen conjunction into an operational-style **Pc** via the
+> standard 2-D **Foster small-area approximation**: combine both objects'
+> position covariances at TCA, project into the encounter plane (⊥ relative
+> velocity), `Pc ≈ HBR²/(2√|C₂|)·exp(−½ μᵀC₂⁻¹μ)` (valid since HBR≪σ). Covariance
+> is **synthetic**: per-object RIC 1σ with in-track dominant and growing with the
+> element set's **age** (`ricSigmaForAge`; radial 0.2 / in-track 1+age km capped
+> at 10 d / cross 0.5 km) — clearly labelled illustrative, not operational. HBR =
+> sum of `NOMINAL_RADIUS_KM` (moved to `catalog.ts`, shared with the 10.2 kinetic
+> model). The deep worker computes pos+vel at TCA + element age (from OMM EPOCH)
+> and emits `pc` per record (radii passed in `init`); `Approach` gained optional
+> `pc`; `buildConjReport` adds a sortable **Pc column** + a "highest collision
+> probability" line. Demonstrates Pc's point: the **riskiest by Pc** (e.g. an
+> SL-3 R/B vs Starlink at ~830 m, Pc≈1.4e-5) is *not* the closest by miss — a
+> rocket body's larger HBR outranks a 0 m tiny-debris near-miss. (Only the deep
+> screen computes Pc; the bounded 10.4 screen is unchanged.)
 >
 > **Exhaustive deep screen (11.4 scaled):** new `deepscreen.worker.ts` +
 > `deepscreen.ts`, plus a **"Deep screen — all pairs"** button in the Risk panel

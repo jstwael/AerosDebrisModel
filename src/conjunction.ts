@@ -27,6 +27,8 @@ export interface Approach {
   ex: number;
   ey: number;
   ez: number;
+  /** Probability of collision (Phase 11.5), when computed. */
+  pc?: number;
 }
 
 export interface ConjResultData {
@@ -191,7 +193,7 @@ export async function runConjunctions(
 export function assembleConjResult(
   catalog: CatalogObject[],
   indexMap: number[],
-  found: { a: number; b: number; distKm: number; tMs: number; altKm: number; ex: number; ey: number; ez: number }[],
+  found: { a: number; b: number; distKm: number; tMs: number; altKm: number; ex: number; ey: number; ez: number; pc?: number }[],
   meta: {
     screened: number;
     t0Ms: number;
@@ -217,6 +219,7 @@ export function assembleConjResult(
         ex: r.ex,
         ey: r.ey,
         ez: r.ez,
+        pc: r.pc,
       };
     })
     .sort((p, q) => p.distKm - q.distKm);
@@ -277,18 +280,25 @@ export function buildConjReport(r: ConjResultData): HTMLElement {
   }
 
   const fmt = (km: number) => (km < 1 ? (km * 1000).toFixed(0) + ' m' : km.toFixed(2) + ' km');
+  const pcFmt = (pc: number | undefined) => (pc && pc > 0 ? pc.toExponential(1) : pc === 0 ? '0' : '—');
   const closest = r.approaches[0];
+  const hasPc = r.approaches.some((a) => a.pc !== undefined);
+  // Highest-Pc conjunction — the most operationally relevant one.
+  const riskiest = hasPc
+    ? r.approaches.reduce((m, a) => ((a.pc ?? 0) > (m.pc ?? 0) ? a : m), r.approaches[0])
+    : null;
 
   const rows = r.approaches
     .slice(0, MAX_ROWS)
     .map((a) => {
       const band = a.distKm < r.primaryKm ? ' conj-primary' : a.distKm < r.secondaryKm ? ' conj-secondary' : '';
-      return `<tr class="conj-row${band}" data-dist="${a.distKm}" data-time="${a.tHours}" data-alt="${a.altKm}">
+      return `<tr class="conj-row${band}" data-dist="${a.distKm}" data-time="${a.tHours}" data-alt="${a.altKm}" data-pc="${a.pc ?? 0}">
         <td>${objLabel(a.aName, a.aNorad)}</td>
         <td>${objLabel(a.bName, a.bNorad)}</td>
         <td class="conj-num">${fmt(a.distKm)}</td>
         <td class="conj-num">+${a.tHours.toFixed(1)} h</td>
         <td class="conj-num">${a.altKm.toFixed(0)}</td>
+        ${hasPc ? `<td class="conj-num">${pcFmt(a.pc)}</td>` : ''}
       </tr>`;
     })
     .join('');
@@ -298,6 +308,14 @@ export function buildConjReport(r: ConjResultData): HTMLElement {
       ? `<b>${r.underSecondary.toLocaleString()}</b> under ${r.secondaryKm} km ` +
         `(<b style="color:#ff6b6b">${r.underPrimary.toLocaleString()}</b> under ${r.primaryKm} km). `
       : `None under ${r.secondaryKm} km in this snapshot. `;
+
+  const pcLine =
+    riskiest && (riskiest.pc ?? 0) > 0
+      ? `<p class="chart-footer">Highest collision probability: <b style="color:#ff6b6b">Pc ≈ ${pcFmt(riskiest.pc)}</b>
+         for ${objLabel(riskiest.aName, riskiest.aNorad)} / ${objLabel(riskiest.bName, riskiest.bNorad)}
+         (${fmt(riskiest.distKm)} miss). <span class="hist-unit">Illustrative — synthetic
+         age-scaled covariance, not an operational Pc.</span></p>`
+      : '';
 
   wrap.innerHTML = `
     <h3>Closest approaches <span class="hist-unit">${r.windowH} h window</span></h3>
@@ -309,12 +327,14 @@ export function buildConjReport(r: ConjResultData): HTMLElement {
       (of ${r.screened.toLocaleString()} closest crossing pairs screened in
       ${(r.elapsedMs / 1000).toFixed(1)} s). Concentrated in: ${hot}.
     </p>
+    ${pcLine}
     <table class="conj-table">
       <thead><tr>
         <th>Object A</th><th>Object B</th>
         <th class="conj-sort conj-num" data-key="dist">Miss ▼</th>
         <th class="conj-sort conj-num" data-key="time">Time</th>
         <th class="conj-sort conj-num" data-key="alt">Alt km</th>
+        ${hasPc ? '<th class="conj-sort conj-num" data-key="pc">Pc</th>' : ''}
       </tr></thead>
       <tbody>${rows}</tbody>
     </table>
@@ -325,7 +345,7 @@ export function buildConjReport(r: ConjResultData): HTMLElement {
   const heads = wrap.querySelectorAll<HTMLElement>('.conj-sort');
   heads.forEach((th) => {
     th.addEventListener('click', () => {
-      const key = th.dataset.key as 'dist' | 'time' | 'alt';
+      const key = th.dataset.key as 'dist' | 'time' | 'alt' | 'pc';
       const asc = th.dataset.dir !== 'asc';
       heads.forEach((h) => delete h.dataset.dir);
       th.dataset.dir = asc ? 'asc' : 'desc';

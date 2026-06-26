@@ -2,6 +2,7 @@ import * as satellite from 'satellite.js';
 import type { OmmRecord } from './catalog';
 import { objectGeom, pairMoidKm, type ObjGeom } from './orbit-geometry';
 import { objectPhasing, nodeTimeBest, type Phasing } from './timefilter';
+import { collisionProbability, ricSigmaForAge } from './pc';
 
 // Phase 11.4 (scaled) — exhaustive conjunction screening. Each worker holds the
 // full candidate set (geometry + phasing + satrecs) and screens an assigned
@@ -20,6 +21,8 @@ const MIN_STEP = 1; // s, floor on the fine-search step
 export interface DeepInit {
   type: 'init';
   records: OmmRecord[];
+  /** Nominal hard-body radius (km) per candidate, parallel to `records`. */
+  radii: Float64Array;
   t0Ms: number;
 }
 export interface DeepScreen {
@@ -48,6 +51,7 @@ export interface DeepRecord {
   ex: number;
   ey: number;
   ez: number;
+  pc: number;
 }
 export interface DeepResult {
   type: 'result';
@@ -60,6 +64,8 @@ const ctx = self as unknown as Worker;
 let satrecs: satellite.SatRec[] = [];
 let geom: ObjGeom[] = [];
 let phasing: (Phasing | null)[] = [];
+let radii: Float64Array = new Float64Array(0);
+let ageDays: Float64Array = new Float64Array(0); // element-set age at t0
 const scratch = new Date(0);
 
 interface Vec { x: number; y: number; z: number }
@@ -88,6 +94,13 @@ ctx.addEventListener('message', (e: MessageEvent<DeepRequest>) => {
     satrecs = msg.records.map((r) => satellite.json2satrec(r as unknown as OmmArg));
     geom = msg.records.map((r) => objectGeom(r));
     phasing = satrecs.map((s) => objectPhasing(s, msg.t0Ms));
+    radii = msg.radii;
+    ageDays = new Float64Array(
+      msg.records.map((r) => {
+        const epochMs = Date.parse(String(r.EPOCH));
+        return Number.isFinite(epochMs) ? (msg.t0Ms - epochMs) / 86400000 : 0;
+      }),
+    );
     ctx.postMessage({ type: 'init-done' } as DeepInitDone);
     return;
   }
@@ -150,14 +163,23 @@ ctx.addEventListener('message', (e: MessageEvent<DeepRequest>) => {
       if (dMin > displayGateKm) continue;
 
       const ms = t0Ms + tMin * 1000;
-      const pa = eci(a, ms);
-      const pb = eci(b, ms);
-      if (!pa || !pb) continue;
+      scratch.setTime(ms);
+      const pvA = satellite.propagate(a, scratch);
+      const pvB = satellite.propagate(b, scratch);
+      const pa = pvA && pvA.position;
+      const pb = pvB && pvB.position;
+      const va = pvA && pvA.velocity;
+      const vb = pvB && pvB.velocity;
+      if (!pa || !pb || !va || !vb) continue;
       const mx = (pa.x + pb.x) / 2, my = (pa.y + pb.y) / 2, mz = (pa.z + pb.z) / 2;
       const altKm = Math.sqrt(mx * mx + my * my + mz * mz) - RE;
-      scratch.setTime(ms);
       const ecf = satellite.eciToEcf({ x: mx, y: my, z: mz } as Vec, satellite.gstime(scratch));
-      records.push({ a: i, b: j, distKm: dMin, tMs: ms, altKm, ex: ecf.x * 1000, ey: ecf.y * 1000, ez: ecf.z * 1000 });
+      const pc = collisionProbability(
+        pa as Vec, va as Vec, ricSigmaForAge(ageDays[i]),
+        pb as Vec, vb as Vec, ricSigmaForAge(ageDays[j]),
+        radii[i] + radii[j],
+      );
+      records.push({ a: i, b: j, distKm: dMin, tMs: ms, altKm, ex: ecf.x * 1000, ey: ecf.y * 1000, ez: ecf.z * 1000, pc });
     }
   }
 

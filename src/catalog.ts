@@ -26,6 +26,18 @@ export const OBJECT_TYPES: ObjectType[] = [
   'unknown',
 ];
 
+// Nominal characteristic *radii* (km) per object type — illustrative only (real
+// sizes would come from SATCAT RCS). Used for the collision cross-section
+// (kinetic rate, Phase 10.2) and the hard-body radius (Pc, Phase 11.5). Debris
+// ~10 cm … rocket body ~3 m.
+export const NOMINAL_RADIUS_KM: Record<ObjectType, number> = {
+  'active-payload': 0.0015, // ~1.5 m
+  'inactive-payload': 0.0015,
+  'rocket-body': 0.003, // ~3 m
+  debris: 0.0001, // ~10 cm
+  unknown: 0.0005, // ~50 cm
+};
+
 // CelesTrak SATCAT OPS_STATUS_CODEs that count as operational ("active").
 const ACTIVE_OPS = new Set(['+', 'P', 'B', 'S', 'X']);
 

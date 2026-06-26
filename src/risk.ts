@@ -1,4 +1,4 @@
-import { altitudeKm, type CatalogObject, type ObjectType } from './catalog';
+import { altitudeKm, NOMINAL_RADIUS_KM, type CatalogObject } from './catalog';
 import { barRows, section, type Bar } from './charts';
 import { runSieve, buildFunnel, objectGeom, type SieveResultData } from './sieve';
 import { runConjunctions, buildConjReport, type Approach } from './conjunction';
@@ -22,18 +22,6 @@ const SHELL_KM = 50; // default altitude bin (km)
 const MAX_KM = 2000; // density peaks in LEO; higher shells fold into one note
 /** Display number density in objects per 10⁹ km³ so the numbers stay readable. */
 const DENSITY_SCALE = 1e9;
-
-// Nominal characteristic *radii* (km) per object type — illustrative only
-// (Phase 10.2 can upgrade these to SATCAT RCS_SIZE). σ between two objects is
-// π(r₁+r₂)², so debris (~10 cm) contributes a far smaller target than a rocket
-// body (~3 m).
-const NOMINAL_RADIUS_KM: Record<ObjectType, number> = {
-  'active-payload': 0.0015, // ~1.5 m
-  'inactive-payload': 0.0015,
-  'rocket-body': 0.003, // ~3 m
-  debris: 0.0001, // ~10 cm
-  unknown: 0.0005, // ~50 cm
-};
 
 /** Random pairs sampled per shell when estimating ⟨v_rel⟩ and ⟨σ·v_rel⟩. */
 const PAIR_SAMPLES = 1500;
