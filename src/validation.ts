@@ -3,6 +3,7 @@ import type { CatalogObject } from './catalog';
 import { computeKineticRisk } from './risk';
 import { runSieve, objectGeom, pairMoidKm } from './sieve';
 import { screenPairs, type ScreenParams } from './conjunction';
+import { runDeepScreen } from './deepscreen';
 import { objectPhasing, nodeTimeMinDt, type Phasing } from './timefilter';
 import { loadTleFile } from './tle-parser';
 
@@ -45,9 +46,19 @@ export interface ValidationReport {
     flagged: number;
     totalPairs: number;
   };
+  /** Phase 11.6: end-to-end recall of the deployed deep screen vs truth. */
+  deepScreen: {
+    candidateCount: number;
+    found: number;
+    elapsedMs: number;
+    recall5: [number, number];
+    recall10: [number, number];
+  };
   spotCheck: { pairs: number; maxErrM: number; meanErrM: number };
   elapsedMs: number;
 }
+
+const pairKey = (a: number, b: number) => (a < b ? `${a}-${b}` : `${b}-${a}`);
 
 /** All unordered local-index pairs of an n-object subset, as flat [i,j]. */
 function allPairs(n: number): Int32Array {
@@ -153,9 +164,9 @@ export async function runValidation(
     secondaryKm: VALIDATION_SECONDARY_KM,
     displayGateKm: VALIDATION_SECONDARY_KM * 20,
   };
-  onProgress?.('Exhaustive ground truth', 0.2);
+  onProgress?.('Exhaustive ground truth', 0.1);
   const truthRecords = await screenPairs(catalog, subsetCatIdx, allPairs(n), params, (f) =>
-    onProgress?.('Exhaustive ground truth', 0.2 + 0.7 * f),
+    onProgress?.('Exhaustive ground truth', 0.1 + 0.4 * f),
   );
 
   // Tag each true approach with its pair's MOID and the analytic time filter's
@@ -229,6 +240,19 @@ export async function runValidation(
     sCount++;
   }
 
+  // Phase 11.6: end-to-end recall of the deployed deep screen vs ground truth —
+  // the definitive before/after for the MOID cap (~0%) → time filter.
+  onProgress?.('Deep screen (end-to-end)', 0.55);
+  const deep = await runDeepScreen(catalog, top, { windowH: WINDOW_H, secondaryKm: 5, t0Ms }, (f) =>
+    onProgress?.('Deep screen (end-to-end)', 0.55 + 0.43 * f),
+  );
+  const deepKeys = new Set(deep.approaches.map((a) => pairKey(a.aNorad, a.bNorad)));
+  const deepRecallAt = (km: number): [number, number] => {
+    const t = under(km);
+    const hit = t.filter((x) => deepKeys.has(pairKey(catalog[x.a].noradId, catalog[x.b].noradId))).length;
+    return [hit, t.length];
+  };
+
   onProgress?.('Done', 1);
   return {
     propagation: { issDeltaKm },
@@ -251,6 +275,13 @@ export async function runValidation(
       medianDtS,
       flagged,
       totalPairs: (n * (n - 1)) / 2,
+    },
+    deepScreen: {
+      candidateCount: deep.candidateCount,
+      found: deep.approaches.length,
+      elapsedMs: deep.elapsedMs,
+      recall5: deepRecallAt(5),
+      recall10: deepRecallAt(10),
     },
     spotCheck: { pairs: sCount, maxErrM: sMax, meanErrM: sCount ? sSum / sCount : 0 },
     elapsedMs: performance.now() - t0,
@@ -308,8 +339,18 @@ export function buildValidationReport(r: ValidationReport): HTMLElement {
         pairs (${pct(r.timeFilter.flagged, r.timeFilter.totalPairs)}) for a fine SGP4 check — the cheap
         cut that makes exhaustive screening feasible.</p>
       <p class="val-note">If recall here is high at a tight gate and the flagged fraction is small,
-        scaling this filter to the full pair space (Phase 11.4 proper) recovers the approaches the
-        MOID cap drops. Computed in ${(r.elapsedMs / 1000).toFixed(0)} s.</p>
+        scaling this filter to the full pair space recovers the approaches the MOID cap drops.</p>
+
+      <h3>Deployed deep screen (11.4 end-to-end)</h3>
+      <p>The shipped exhaustive screen ran over all ${r.deepScreen.candidateCount.toLocaleString()}
+        candidate objects in ${(r.deepScreen.elapsedMs / 1000).toFixed(0)} s and reported
+        ${r.deepScreen.found.toLocaleString()} approaches. Of the ground-truth approaches it
+        recovers <b>${pct(...r.deepScreen.recall5)}</b> under 5 km and
+        ${pct(...r.deepScreen.recall10)} under 10 km — versus the MOID cap's
+        <b>${pct(...r.recall.at5)}</b>.</p>
+      <p class="val-note">This is the headline before/after: the deep screen lifts conjunction recall
+        from near-zero to most of the true close approaches. Total validation time
+        ${(r.elapsedMs / 1000).toFixed(0)} s.</p>
     </div>`;
 
   el.querySelector('.val-close')!.addEventListener('click', () => el.remove());

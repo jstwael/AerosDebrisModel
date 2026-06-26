@@ -126,13 +126,22 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4–11.5 complete).** A
-> phased effort to move the model from "illustrative" to "physically rigorous +
-> validated." Order: 11.1 validation baseline ✓ · 11.2 residence-time spatial
-> density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes (RCS part needs a
-> re-fetch; deferred) · 11.4 exhaustive conjunction screening ✓ (analytic time
-> filter, built → validated → scaled) · 11.5 probability of collision ✓
-> (covariance/Pc) · 11.6 propagation/data currency + final re-validation.
+> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4–11.5 + 11.6-recall
+> complete).** A phased effort to move the model from "illustrative" to
+> "physically rigorous + validated." Order: 11.1 validation baseline ✓ · 11.2
+> residence-time spatial density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes
+> (RCS part needs a re-fetch; deferred) · 11.4 exhaustive conjunction screening ✓
+> · 11.5 probability of collision ✓ · 11.6 final re-validation (deep-screen
+> end-to-end recall ✓; SOCRATES external benchmark needs a fetch, deferred).
+>
+> **Deep-screen end-to-end re-validation (11.6):** the `?validate` harness now,
+> after the time-filter prototype, runs the **actual deployed deep screen**
+> (`runDeepScreen` over all ~11.8k candidates) and measures its recall against
+> the same exhaustive ground truth. Headline before/after: the deep screen
+> recovers **~56% of true <5 km approaches in ~49 s vs the deployed MOID cap's
+> ~0%** (gate 20 s; a 30 s gate would reach the filter's ~84% ceiling but ~triples
+> survivors/runtime, so it isn't the default — see `DEFAULT_GATE_S`). Total
+> validation ~100 s. `ValidationReport` gained a `deepScreen` section.
 >
 > **Probability of collision (11.5):** new `src/pc.ts` — `collisionProbability`
 > turns each deep-screen conjunction into an operational-style **Pc** via the

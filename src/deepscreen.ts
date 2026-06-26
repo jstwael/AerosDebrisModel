@@ -12,7 +12,11 @@ import type { DeepRecord, DeepResponse } from './deepscreen.worker';
 
 const DEFAULT_WINDOW_H = 24;
 const DEFAULT_SECONDARY_KM = 5;
-const DEFAULT_GATE_S = 20; // node-coincidence gate (validation: 30 s → 76% recall)
+// Node-coincidence gate. 20 s balances recall vs runtime: the harness measures
+// ~56% end-to-end recall of true <5 km approaches in ~49 s (vs the MOID cap's
+// ~0%). A 30 s gate lifts the filter's own recall to ~84% but roughly triples
+// the fine-search survivors and runtime, so it isn't worth it for the UI.
+const DEFAULT_GATE_S = 20;
 const DEFAULT_DSTORE_KM = 8; // MOID threshold for candidate pairs
 const SEARCH_HALF_S = 45; // fine-search half-window (absorbs fixed-plane drift)
 
