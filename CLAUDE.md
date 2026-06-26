@@ -126,8 +126,37 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 10 — Collision Risk Analysis (10.1–10.3 complete; 10.4
-> next).** Update as we progress.
+> **Current phase: 10 — Collision Risk Analysis (10.1–10.4 complete; 10.5
+> optional next).** Update as we progress.
+>
+> **Fine close-approach detection (10.4):** new `conjunction.worker.ts` +
+> `conjunction.ts`. Takes the sieve's closest-MOID **crossing** pairs and runs
+> an **adaptive "conjunction-box" SGP4 search** over a 24 h window per pair:
+> step = `(d − threshold)/V_MAX` (V_MAX=16 km/s) provably never skips a
+> sub-threshold approach yet jumps over far-apart stretches (this *is* the time
+> filter — no node math), then **golden-section refine** to sub-second TCA.
+> Distances are computed in the inertial frame (frame-invariant), GMST only for
+> the hotspot. Worker-sharded via a chunk queue + progress bar; bounded to the
+> `DEFAULT_MAX_PAIRS=5000` closest pairs for browser speed (~4 s). Reports the
+> **closest approaches found** (within a 100 km display gate), flagging <5 km /
+> <1 km, in a sortable table (objects, miss, time, altitude) + globe **hotspot**
+> markers (red <1 / orange <5 / gold else, via `onConjunctions` → a
+> `PointPrimitiveCollection` in main.ts). **Validated**: a reported 1.57 km
+> STARLINK-35197/36762 approach at +5.2 h matched a dense 0.05 s ground-truth
+> scan (1.569 km) to 3 d.p. — and the adaptive scan correctly found the *global*
+> min that naive 5 s coarse sampling skipped.
+>
+> **Key fix found via 10.4:** the sieve's MOID for near-coplanar pairs was set
+> to 0, which flooded the closest-pair list with co-altitude **co-orbiting**
+> constellation members that never conjunct. Coplanar concentric orbits are
+> closest across their **radial gap**, so `moid = gap` now — after which 95.5%
+> of the closest-MOID stored pairs are genuine crossing pairs. The sieve now
+> emits MOID per pair, stores candidate-**local** pairs (MOID-sorted, with
+> `indexMap`) within `dStore`=6 km for 10.4 to consume; `SieveResultData` gained
+> `moids`/`indexMap`/`dStore`. (Honest finding: sub-5 km events are rare — a
+> bounded sample is screened; the report frames it as such.)
+> Dev-only `globalThis` exposes (`catalog`, `satellite`, `__sieve`, `__convT0`)
+> added for manual validation.
 >
 > **Candidate sieve (10.3):** new `sieve.worker.ts` + `sieve.ts` run two cheap,
 > **time-independent geometric** pre-filters over the pair space of the top-3

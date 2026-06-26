@@ -570,6 +570,69 @@ html, body {
   margin-bottom: 0;
 }
 
+.risk-conj {
+  margin-top: 16px;
+}
+
+.risk-conj:empty {
+  margin-top: 0;
+}
+
+/* ---- Close-approach report (10.4) ---- */
+.conj-table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.conj-table th,
+.conj-table td {
+  padding: 3px 6px;
+  text-align: left;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.conj-table th {
+  font-weight: 600;
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.conj-table td:first-child,
+.conj-table td:nth-child(2) {
+  max-width: 92px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conj-num {
+  text-align: right !important;
+}
+
+.conj-sort {
+  cursor: pointer;
+  user-select: none;
+}
+
+.conj-sort:hover {
+  opacity: 0.9;
+}
+
+.conj-row.conj-primary td {
+  color: #ff8a8a;
+}
+
+.conj-row.conj-primary .conj-num:nth-child(3) {
+  font-weight: 700;
+}
+
+.conj-row.conj-secondary td {
+  color: #ffb454;
+}
+
 /* ---- Zoom control ---- */
 #zoom {
   position: absolute;

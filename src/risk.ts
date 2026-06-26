@@ -1,6 +1,7 @@
 import { altitudeKm, type CatalogObject, type ObjectType } from './catalog';
 import { barRows, section, type Bar } from './charts';
 import { runSieve, buildFunnel, type SieveResultData } from './sieve';
+import { runConjunctions, buildConjReport, type Approach } from './conjunction';
 
 // --- Phase 10: collision-risk analysis (Method 1, density-first) ------------
 // 10.1 — spatial density profile: bin the catalog into thin altitude shells and
@@ -249,6 +250,11 @@ function kineticSection(risk: ReturnType<typeof computeKineticRisk>): string {
   );
 }
 
+export interface RiskPanelOptions {
+  /** Called with the close approaches found, to highlight hotspots on the globe. */
+  onConjunctions?: (approaches: Approach[]) => void;
+}
+
 export interface RiskPanel {
   element: HTMLElement;
   /** Fill in the Phase 10.2 kinetic section once velocities are sampled. */
@@ -257,12 +263,57 @@ export interface RiskPanel {
   sieveResult?: SieveResultData;
 }
 
+/** Mount the Phase 10.4 close-approach controls once a sieve result exists. */
+function mountConjunctionSection(
+  container: HTMLElement,
+  catalog: CatalogObject[],
+  sieve: SieveResultData,
+  opts: RiskPanelOptions,
+): void {
+  container.innerHTML = `
+    <p class="risk-sieve-lead">
+      Fine-screen the closest crossing pairs with an adaptive SGP4 search over a
+      24 h window to find their actual closest approach, flagging any under
+      5 km (and 1 km). Sub-5 km events are rare, so a bounded sample is screened
+      for browser speed; the closest approaches found are listed and pinned on
+      the globe.
+    </p>
+    <button class="risk-btn" type="button">Detect close approaches (24 h)</button>
+    <p class="risk-progress" hidden></p>
+    <div class="risk-results"></div>`;
+
+  const btn = container.querySelector('.risk-btn') as HTMLButtonElement;
+  const progress = container.querySelector('.risk-progress') as HTMLElement;
+  const results = container.querySelector('.risk-results') as HTMLElement;
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    progress.hidden = false;
+    progress.textContent = 'Propagating candidates… 0%';
+    results.innerHTML = '';
+    try {
+      const res = await runConjunctions(catalog, sieve, {}, (f) => {
+        progress.textContent = `Propagating candidates… ${Math.round(f * 100)}%`;
+      });
+      progress.hidden = true;
+      results.replaceChildren(buildConjReport(res));
+      opts.onConjunctions?.(res.approaches);
+    } catch (err) {
+      console.error(err);
+      progress.textContent = 'Detection failed — see console.';
+    } finally {
+      btn.disabled = false;
+    }
+  });
+}
+
 /** Build the Phase 10.3 sieve section: a button that screens the top shells. */
 function mountSieveSection(
   slot: Element,
   catalog: CatalogObject[],
   ranked: ShellRisk[],
   api: RiskPanel,
+  opts: RiskPanelOptions,
 ): void {
   const top = ranked.slice(0, 3).map((s) => ({
     index: s.index,
@@ -282,24 +333,32 @@ function mountSieveSection(
       <button class="risk-btn" type="button">Run candidate sieve</button>
       <p class="risk-progress" hidden></p>
       <div class="risk-results"></div>
+      <div class="risk-conj"></div>
     </section>`;
 
   const btn = slot.querySelector('.risk-btn') as HTMLButtonElement;
   const progress = slot.querySelector('.risk-progress') as HTMLElement;
   const results = slot.querySelector('.risk-results') as HTMLElement;
+  const conj = slot.querySelector('.risk-conj') as HTMLElement;
 
   btn.addEventListener('click', async () => {
     btn.disabled = true;
     progress.hidden = false;
     progress.textContent = 'Screening… 0%';
     results.innerHTML = '';
+    conj.innerHTML = '';
     try {
       const res = await runSieve(catalog, top, {}, (f) => {
         progress.textContent = `Screening… ${Math.round(f * 100)}%`;
       });
       api.sieveResult = res;
+      if (import.meta.env.DEV) {
+        (globalThis as unknown as { __sieve: SieveResultData }).__sieve = res;
+      }
       progress.hidden = true;
       results.innerHTML = buildFunnel(res);
+      // Phase 10.4 becomes available once we have candidate pairs to screen.
+      if (res.pairs.length > 0) mountConjunctionSection(conj, catalog, res, opts);
     } catch (err) {
       console.error(err);
       progress.textContent = 'Sieve failed — see console.';
@@ -310,7 +369,10 @@ function mountSieveSection(
 }
 
 /** Build the on-demand Risk panel (density now; kinetic + sieve filled async). */
-export function buildRiskPanel(catalog: CatalogObject[]): RiskPanel {
+export function buildRiskPanel(
+  catalog: CatalogObject[],
+  opts: RiskPanelOptions = {},
+): RiskPanel {
   const { shells, above, peak } = computeShellDensity(catalog);
 
   const el = document.createElement('div');
@@ -338,7 +400,7 @@ export function buildRiskPanel(catalog: CatalogObject[]): RiskPanel {
     const kSlot = el.querySelector('#risk-kinetic');
     if (kSlot) kSlot.innerHTML = kineticSection(risk);
     const sSlot = el.querySelector('#risk-sieve');
-    if (sSlot) mountSieveSection(sSlot, catalog, risk.ranked, api);
+    if (sSlot) mountSieveSection(sSlot, catalog, risk.ranked, api, opts);
   }
 
   return api;

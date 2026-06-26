@@ -85,6 +85,15 @@ async function init(): Promise<void> {
   // --- Load the full catalog -------------------------------------------------
   const catalog = await loadCatalog();
 
+  // Dev-only: expose the catalog + satellite.js for manual validation (e.g.
+  // cross-checking Phase 10.4 close-approach distances).
+  if (import.meta.env.DEV) {
+    (globalThis as unknown as { catalog: CatalogObject[] }).catalog = catalog;
+    void import('satellite.js').then(
+      (s) => ((globalThis as unknown as { satellite: typeof s }).satellite = s),
+    );
+  }
+
   // One PointPrimitiveCollection per object type (color by type; a type toggle
   // later is one collection.show). Points start hidden at the origin and get
   // their real position on the first tick.
@@ -196,8 +205,26 @@ async function init(): Promise<void> {
   });
 
   // Risk panel: density chart is static; the kinetic-rate section is filled in
-  // once the worker pool can sample velocities (see below).
-  const risk = buildRiskPanel(catalog);
+  // once the worker pool can sample velocities (see below). Phase 10.4 close
+  // approaches are highlighted on the globe as hotspot markers.
+  const hotspots = viewer.scene.primitives.add(new Cesium.PointPrimitiveCollection());
+  const risk = buildRiskPanel(catalog, {
+    onConjunctions(approaches) {
+      hotspots.removeAll();
+      // Mark the closest approaches; red < 1 km, orange < 5 km, amber otherwise.
+      for (const a of approaches.slice(0, 40)) {
+        const color =
+          a.distKm < 1 ? Cesium.Color.RED : a.distKm < 5 ? Cesium.Color.ORANGE : Cesium.Color.GOLD;
+        hotspots.add({
+          position: new Cesium.Cartesian3(a.ex, a.ey, a.ez),
+          color,
+          pixelSize: a.distKm < 1 ? 12 : a.distKm < 5 ? 9 : 6,
+          outlineColor: Cesium.Color.WHITE,
+          outlineWidth: 1.5,
+        });
+      }
+    },
+  });
 
   // Toolbar dock: panels hidden by default, opened on click (clean globe).
   buildDock([

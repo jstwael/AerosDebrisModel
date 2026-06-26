@@ -25,7 +25,8 @@ export interface SieveScreen {
   type: 'screen';
   iStart: number;
   iEnd: number;
-  D: number; // sieve distance threshold, km
+  D: number; // funnel distance threshold, km (counts everything ≤ D)
+  dStore: number; // only pairs with MOID ≤ dStore are kept for Phase 10.4
   maxPairs: number; // cap on stored survivor pairs in this chunk
 }
 export type SieveRequest = SieveInit | SieveScreen;
@@ -38,8 +39,10 @@ export interface SieveResult {
   raw: number;
   afterRadial: number;
   afterPath: number;
-  /** Flat [i, j] candidate-index pairs that survived both filters (capped). */
+  /** Flat [i, j] candidate-LOCAL-index pairs with MOID ≤ dStore (capped). */
   pairs: Int32Array;
+  /** MOID (km) for each stored pair, parallel to `pairs`. */
+  moids: Float32Array;
   capped: boolean;
 }
 export type SieveResponse = SieveInitDone | SieveResult;
@@ -59,13 +62,14 @@ ctx.addEventListener('message', (e: MessageEvent<SieveRequest>) => {
 
   const c = C!;
   const { M, nx, ny, nz, px, py, pz, slr, ecc, rp, ra } = c;
-  const { iStart, iEnd, D, maxPairs } = msg;
+  const { iStart, iEnd, D, dStore, maxPairs } = msg;
 
   let raw = 0;
   let afterRadial = 0;
   let afterPath = 0;
   let capped = false;
   const out: number[] = [];
+  const moidOut: number[] = [];
 
   for (let i = iStart; i < iEnd; i++) {
     const rai = ra[i];
@@ -91,9 +95,11 @@ ctx.addEventListener('message', (e: MessageEvent<SieveRequest>) => {
 
       let moid: number;
       if (un < 1e-6) {
-        // Near-coplanar: no well-defined node line. Conservatively keep (their
-        // radial bands already overlap, so the tracks can genuinely be close).
-        moid = 0;
+        // Near-coplanar: no node line. Two coplanar (concentric) orbits are
+        // closest across their radial gap, so MOID ≈ the band gap — NOT zero.
+        // (Zeroing it here would flood the closest-pair list with co-altitude,
+        // co-orbiting constellation members that never actually conjunct.)
+        moid = gap > 0 ? gap : 0;
       } else {
         ux /= un; uy /= un; uz /= un;
         const cosI = ux * pix + uy * piy + uz * piz; // û·p̂_i = cos ν_i at +û
@@ -109,15 +115,20 @@ ctx.addEventListener('message', (e: MessageEvent<SieveRequest>) => {
       if (moid > D) continue;
       afterPath++;
 
-      if (out.length < maxPairs * 2) {
-        out.push(i, j);
-      } else {
-        capped = true;
+      // Only the geometrically closest pairs are worth fine-screening in 10.4.
+      if (moid <= dStore) {
+        if (out.length < maxPairs * 2) {
+          out.push(i, j);
+          moidOut.push(moid);
+        } else {
+          capped = true;
+        }
       }
     }
   }
 
   const pairs = Int32Array.from(out);
-  const res: SieveResult = { type: 'result', raw, afterRadial, afterPath, pairs, capped };
-  ctx.postMessage(res, [pairs.buffer]);
+  const moids = Float32Array.from(moidOut);
+  const res: SieveResult = { type: 'result', raw, afterRadial, afterPath, pairs, moids, capped };
+  ctx.postMessage(res, [pairs.buffer, moids.buffer]);
 });

@@ -12,8 +12,10 @@ const RE = 6378.137; // km (matches catalog.ts)
 const MU = 398600.4418; // km³/s²
 const DEG2RAD = Math.PI / 180;
 
-/** Default sieve distance threshold (km): generous superset of 10.4's 1–5 km. */
+/** Funnel distance threshold (km): generous superset of 10.4's 1–5 km screen. */
 const DEFAULT_D_KM = 10;
+/** Only pairs whose orbit tracks pass within this (km) are kept for 10.4. */
+const DEFAULT_D_STORE_KM = 6;
 /** Cap on survivor pairs kept per worker chunk (bounds message size). */
 const PER_CHUNK_CAP = 20000;
 /** Cap on the survivor list stored for Phase 10.4 (funnel counts stay exact). */
@@ -111,11 +113,16 @@ export interface SieveResultData {
   rawPairs: number;
   afterRadial: number;
   afterPath: number;
-  /** Flat [catalogIndexA, catalogIndexB] survivor pairs (capped) for 10.4. */
+  /** Flat [localA, localB] closest-MOID survivor pairs (MOID-sorted, capped). */
   pairs: Int32Array;
+  /** MOID (km) per stored pair, parallel to `pairs`. */
+  moids: Float32Array;
+  /** Maps a candidate-local index to its catalog index. */
+  indexMap: number[];
   capped: boolean;
   elapsedMs: number;
   D: number;
+  dStore: number;
 }
 
 /**
@@ -125,10 +132,11 @@ export interface SieveResultData {
 export async function runSieve(
   catalog: CatalogObject[],
   shells: ShellRange[],
-  opts: { D?: number } = {},
+  opts: { D?: number; dStore?: number } = {},
   onProgress?: (fraction: number) => void,
 ): Promise<SieveResultData> {
   const D = opts.D ?? DEFAULT_D_KM;
+  const dStore = opts.dStore ?? DEFAULT_D_STORE_KM;
   const cand = prepareCandidates(catalog, shells);
   const M = cand.M;
   const t0 = performance.now();
@@ -171,14 +179,16 @@ export async function runSieve(
   let afterRadial = 0;
   let afterPath = 0;
   let capped = false;
-  const pairsOut: number[] = [];
+  // Collect survivor pairs (candidate-local indices) with their MOID; trimmed
+  // to the closest GLOBAL_PAIR_CAP by MOID at the end.
+  const collected: { a: number; b: number; moid: number }[] = [];
 
   await new Promise<void>((resolve) => {
     const assign = (w: Worker): void => {
       if (next < ranges.length) {
         const [iStart, iEnd] = ranges[next++];
         active++;
-        w.postMessage({ type: 'screen', iStart, iEnd, D, maxPairs: PER_CHUNK_CAP });
+        w.postMessage({ type: 'screen', iStart, iEnd, D, dStore, maxPairs: PER_CHUNK_CAP });
       } else if (active === 0) {
         resolve();
       }
@@ -193,11 +203,7 @@ export async function runSieve(
         afterPath += m.afterPath;
         if (m.capped) capped = true;
         for (let k = 0; k < m.pairs.length; k += 2) {
-          if (pairsOut.length >= GLOBAL_PAIR_CAP * 2) {
-            capped = true;
-            break;
-          }
-          pairsOut.push(cand.indexMap[m.pairs[k]], cand.indexMap[m.pairs[k + 1]]);
+          collected.push({ a: m.pairs[k], b: m.pairs[k + 1], moid: m.moids[k / 2] });
         }
         active--;
         done++;
@@ -212,16 +218,33 @@ export async function runSieve(
 
   workers.forEach((w) => w.terminate());
 
+  // Keep the closest-MOID pairs (most likely to actually conjunct in 10.4).
+  collected.sort((p, q) => p.moid - q.moid);
+  if (collected.length > GLOBAL_PAIR_CAP) {
+    collected.length = GLOBAL_PAIR_CAP;
+    capped = true;
+  }
+  const pairs = new Int32Array(collected.length * 2);
+  const moids = new Float32Array(collected.length);
+  for (let k = 0; k < collected.length; k++) {
+    pairs[k * 2] = collected[k].a;
+    pairs[k * 2 + 1] = collected[k].b;
+    moids[k] = collected[k].moid;
+  }
+
   return {
     candidateCount: M,
     shells,
     rawPairs,
     afterRadial,
     afterPath,
-    pairs: Int32Array.from(pairsOut),
+    pairs,
+    moids,
+    indexMap: cand.indexMap,
     capped,
     elapsedMs: performance.now() - t0,
     D,
+    dStore,
   };
 }
 
@@ -246,12 +269,10 @@ export function buildFunnel(r: SieveResultData): string {
     `<p class="risk-note">Within these tightly packed shells the geometric
      filters prune modestly: most surviving pairs really do have crossing
      tracks, so two objects collide only if they reach the crossing point at the
-     same moment. Phase 10.4 fuses these filters with a time filter in-worker, so
-     the full candidate set never needs to be materialised` +
-    (r.capped
-      ? ` (this run stored a ${(r.pairs.length / 2).toLocaleString()}-pair sample; the funnel counts are exact).`
-      : `.`) +
-    `</p>`;
+     same moment — the decisive cut is the time filter in Phase 10.4. Kept the
+     <b>${(r.pairs.length / 2).toLocaleString()}</b> closest-MOID pairs (orbit
+     tracks within ${r.dStore} km) to fine-screen next; the funnel counts above
+     are exact.</p>`;
 
   return (
     section(
