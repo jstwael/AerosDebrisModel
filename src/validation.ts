@@ -3,6 +3,7 @@ import type { CatalogObject } from './catalog';
 import { computeKineticRisk } from './risk';
 import { runSieve, objectGeom, pairMoidKm } from './sieve';
 import { screenPairs, type ScreenParams } from './conjunction';
+import { objectPhasing, nodeTimeMinDt, type Phasing } from './timefilter';
 import { loadTleFile } from './tle-parser';
 
 // Phase 11.1 — validation baseline. Quantifies the current model's accuracy so
@@ -35,6 +36,15 @@ export interface ValidationReport {
   moidCutoffKm: number;
   recall: { at5: [number, number]; at10: [number, number]; at25: [number, number] };
   recallStored: { at5: [number, number]; at10: [number, number]; at25: [number, number] };
+  /** Phase 11.4 analytic time filter: recall vs truth + selectivity. */
+  timeFilter: {
+    gateS: number;
+    recall5: [number, number];
+    recall25: [number, number];
+    medianDtS: number;
+    flagged: number;
+    totalPairs: number;
+  };
   spotCheck: { pairs: number; maxErrM: number; meanErrM: number };
   elapsedMs: number;
 }
@@ -129,7 +139,13 @@ export async function runValidation(
   // Exhaustive ground truth on a random subset of the candidate objects.
   const subsetCatIdx = sample(sieve.indexMap, SUBSET_OBJECTS);
   const subsetGeom = subsetCatIdx.map((ci) => objectGeom(catalog[ci].omm));
+  // Phasing (for the Phase 11.4 analytic time filter) from each object's SGP4
+  // state at t0.
+  const subsetPhasing: (Phasing | null)[] = subsetCatIdx.map((ci) =>
+    objectPhasing(satellite.json2satrec(catalog[ci].omm as never), t0Ms),
+  );
   const n = subsetCatIdx.length;
+  const windowS = WINDOW_H * 3600;
   const params: ScreenParams = {
     t0Ms,
     windowS: WINDOW_H * 3600,
@@ -142,14 +158,20 @@ export async function runValidation(
     onProgress?.('Exhaustive ground truth', 0.2 + 0.7 * f),
   );
 
-  // Tag each true approach with its pair's MOID; recall = fraction within the
-  // deployed pipeline's MOID cutoff.
+  // Tag each true approach with its pair's MOID and the analytic time filter's
+  // predicted node-coincidence gap.
+  const minDtOf = (la: number, lb: number): number => {
+    const pa = subsetPhasing[la];
+    const pb = subsetPhasing[lb];
+    return pa && pb ? nodeTimeMinDt(pa, pb, windowS) : Infinity;
+  };
   const truth = truthRecords.map((r) => ({
     distKm: r.distKm,
     tMs: r.tMs,
     a: subsetCatIdx[r.a],
     b: subsetCatIdx[r.b],
     moid: pairMoidKm(subsetGeom[r.a], subsetGeom[r.b]),
+    dtS: minDtOf(r.a, r.b),
   }));
   const under = (km: number) => truth.filter((t) => t.distKm < km);
   // Two limits: the sieve only *stores* pairs with MOID ≤ dStore, and the cap
@@ -162,6 +184,30 @@ export async function runValidation(
   };
   const recallAt = recallBy(moidCutoff);
   const recallStoredAt = recallBy(sieve.dStore);
+
+  // Phase 11.4 analytic time filter: recall of true approaches whose predicted
+  // node-coincidence gap is within the gate (these survive to a fine SGP4 check).
+  const TIME_GATE_S = 30;
+  const timeRecallAt = (km: number): [number, number] => {
+    const t = under(km);
+    return [t.filter((x) => x.dtS < TIME_GATE_S).length, t.length];
+  };
+  const dts = under(5).map((t) => t.dtS).filter((d) => Number.isFinite(d)).sort((p, q) => p - q);
+  const medianDtS = dts.length ? dts[Math.floor(dts.length / 2)] : 0;
+  // Selectivity: how many of ALL subset pairs pass MOID ≤ dStore AND the time
+  // gate — i.e. how many a scaled screen would fine-check (feasibility check).
+  let flagged = 0;
+  for (let i = 0; i < n; i++) {
+    const pa = subsetPhasing[i];
+    if (!pa) continue;
+    const gi = subsetGeom[i];
+    for (let j = i + 1; j < n; j++) {
+      const pb = subsetPhasing[j];
+      if (!pb) continue;
+      if (pairMoidKm(gi, subsetGeom[j]) > sieve.dStore) continue;
+      if (nodeTimeMinDt(pa, pb, windowS) < TIME_GATE_S) flagged++;
+    }
+  }
 
   // TCA spot-check: dense local scan around the closest truth approaches.
   onProgress?.('TCA spot-check', 0.92);
@@ -198,6 +244,14 @@ export async function runValidation(
     moidCutoffKm: moidCutoff,
     recall: { at5: recallAt(5), at10: recallAt(10), at25: recallAt(25) },
     recallStored: { at5: recallStoredAt(5), at10: recallStoredAt(10), at25: recallStoredAt(25) },
+    timeFilter: {
+      gateS: TIME_GATE_S,
+      recall5: timeRecallAt(5),
+      recall25: timeRecallAt(25),
+      medianDtS,
+      flagged,
+      totalPairs: (n * (n - 1)) / 2,
+    },
     spotCheck: { pairs: sCount, maxErrM: sMax, meanErrM: sCount ? sSum / sCount : 0 },
     elapsedMs: performance.now() - t0,
   };
@@ -243,8 +297,19 @@ export function buildValidationReport(r: ValidationReport): HTMLElement {
         real approach. But the deployed cap fine-<b>screens</b> only the ${r.pipeline.screened.toLocaleString()}
         smallest-MOID of ${r.sieve.stored.toLocaleString()} stored pairs — a MOID cutoff of just
         <b>${(r.moidCutoffKm * 1000).toFixed(0)} m</b>, so it recovers only pairs whose tracks nearly
-        intersect. The bottleneck is the cap, not the geometry: Phase 11.4 (cheap exhaustive screening via
-        an analytic time filter) lifts it. Computed in ${(r.elapsedMs / 1000).toFixed(0)} s.</p>
+        intersect. The bottleneck is the cap, not the geometry.</p>
+
+      <h3>Analytic time filter (11.4 prototype)</h3>
+      <p>An O(1)-per-pair node-coincidence filter (gate ${r.timeFilter.gateS} s). Recall vs ground
+        truth: <b>${pct(...r.timeFilter.recall5)}</b> of true &lt; 5 km and
+        ${pct(...r.timeFilter.recall25)} of &lt; 25 km approaches flagged; median predicted gap of
+        true &lt; 5 km approaches is <b>${r.timeFilter.medianDtS.toFixed(1)} s</b>. It keeps only
+        <b>${r.timeFilter.flagged.toLocaleString()}</b> of ${r.timeFilter.totalPairs.toLocaleString()}
+        pairs (${pct(r.timeFilter.flagged, r.timeFilter.totalPairs)}) for a fine SGP4 check — the cheap
+        cut that makes exhaustive screening feasible.</p>
+      <p class="val-note">If recall here is high at a tight gate and the flagged fraction is small,
+        scaling this filter to the full pair space (Phase 11.4 proper) recovers the approaches the
+        MOID cap drops. Computed in ${(r.elapsedMs / 1000).toFixed(0)} s.</p>
     </div>`;
 
   el.querySelector('.val-close')!.addEventListener('click', () => el.remove());

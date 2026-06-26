@@ -126,13 +126,30 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 11 — Accuracy (roadmap 11.1–11.6; 11.1–11.2 complete).** A
+> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4-core complete).** A
 > phased effort to move the model from "illustrative" to "physically rigorous +
 > validated." Order: 11.1 validation baseline ✓ · 11.2 residence-time spatial
-> density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes · 11.4 exhaustive
-> conjunction screening (analytic time filter — the big recall fix the 11.1
-> baseline exposed) · 11.5 probability of collision (covariance/Pc) · 11.6
+> density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes (RCS part needs a
+> re-fetch; deferred) · 11.4 exhaustive conjunction screening — **analytic time
+> filter built + validated ✓; scaling it into the deployed pipeline is the
+> remaining step** · 11.5 probability of collision (covariance/Pc) · 11.6
 > propagation/data currency + final re-validation.
+>
+> **Analytic time filter — core, validated (11.4):** new `src/timefilter.ts`.
+> Two objects can only collide near their mutual node û = n̂_A×n̂_B *and* only if
+> both are there at the same time. `objectPhasing(satrec, t0)` derives each
+> object's orbit-normal, ascending-node frame, argument of latitude, and mean
+> motion from its **SGP4 state at t0** (so the epoch→t0 drift is exact);
+> `nodeTimeMinDt(A,B,window)` enumerates each object's ±û crossing times and
+> returns the smallest A/B gap — **O(1)/pair, no propagation**. Fixed-plane
+> approximation (J2 nodal precession ignored; fine for co-altitude/similar-incl.
+> pairs that precess together). The 11.1 harness now measures it against
+> exhaustive truth: at a **30 s gate it flags 76% of true <5 km** (84% of <25 km)
+> approaches with **median predicted gap 2.9 s**, keeping only **~0.7%** of pairs
+> for a fine SGP4 check — vs the MOID-cap's ~0% recall. This proves the approach;
+> scaling = a fused worker that runs radial→MOID→time filters over the full
+> top-shell pair space, then fine-SGP4 the ~0.7% survivors (est. ~40 s on-demand).
+> `ValidationReport` gained a `timeFilter` section.
 >
 > **Residence-time spatial density (11.2):** `computeShellDensity` no longer bins
 > each object into one mean-altitude shell. Instead each object contributes to
