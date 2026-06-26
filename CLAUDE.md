@@ -126,14 +126,30 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4-core complete).** A
+> **Current phase: 11 — Accuracy (roadmap; 11.1–11.2 + 11.4 complete).** A
 > phased effort to move the model from "illustrative" to "physically rigorous +
 > validated." Order: 11.1 validation baseline ✓ · 11.2 residence-time spatial
 > density ✓ · 11.3 Kessler flux rate + SATCAT RCS sizes (RCS part needs a
-> re-fetch; deferred) · 11.4 exhaustive conjunction screening — **analytic time
-> filter built + validated ✓; scaling it into the deployed pipeline is the
-> remaining step** · 11.5 probability of collision (covariance/Pc) · 11.6
-> propagation/data currency + final re-validation.
+> re-fetch; deferred) · 11.4 exhaustive conjunction screening ✓ (analytic time
+> filter, built → validated → scaled) · 11.5 probability of collision
+> (covariance/Pc) · 11.6 propagation/data currency + final re-validation.
+>
+> **Exhaustive deep screen (11.4 scaled):** new `deepscreen.worker.ts` +
+> `deepscreen.ts`, plus a **"Deep screen — all pairs"** button in the Risk panel
+> (dynamic import). Each worker holds the full candidate set (geometry + phasing
+> + satrecs at t0) and screens the **whole** pair space through fused O(1)
+> filters — radial → MOID(≤8 km) → node-coincidence time(≤20 s gate) — then a
+> bounded fine SGP4 search (golden-refined) only on survivors, seeded at the
+> predicted coincidence time (±45 s). **No MOID cap**, so it recovers the
+> approaches the deployed bounded screen drops. **Measured end-to-end: 69.3M
+> candidate pairs → 525,078 survivors (0.76%, matching the validation's ~0.7%
+> prediction) → 2,419 approaches <5 km (186 <1 km) in 31 s** — vs the bounded
+> screen's ~2 <5 km. Reuses `buildConjReport`; `assembleConjResult` extracted
+> from `runConjunctions` (records→sorted report) and shared. Pure geometry moved
+> to **`orbit-geometry.ts`** (`objectGeom`/`pairMoidKm`, re-exported by sieve) so
+> the worker bundle stays DOM/pool-free. `timefilter.ts` gained `nodeTimeBest`
+> (gap + seed time `tMid`). Honest note: near-identical co-launched objects
+> (e.g. two "TBA" entries) can show a 0 m "approach" — a data artifact, not a bug.
 >
 > **Analytic time filter — core, validated (11.4):** new `src/timefilter.ts`.
 > Two objects can only collide near their mutual node û = n̂_A×n̂_B *and* only if

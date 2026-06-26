@@ -350,10 +350,12 @@ function mountConjunctionSection(
       </label>
     </div>
     <button class="risk-btn" type="button">Detect close approaches</button>
+    <button class="risk-btn risk-btn-deep" type="button">Deep screen — all pairs (slower, exhaustive)</button>
     <p class="risk-progress" hidden></p>
     <div class="risk-results"></div>`;
 
   const btn = container.querySelector('.risk-btn') as HTMLButtonElement;
+  const deepBtn = container.querySelector('.risk-btn-deep') as HTMLButtonElement;
   const progress = container.querySelector('.risk-progress') as HTMLElement;
   const results = container.querySelector('.risk-results') as HTMLElement;
   const windowSel = container.querySelector('.ctl-window') as HTMLSelectElement;
@@ -361,6 +363,7 @@ function mountConjunctionSection(
 
   btn.addEventListener('click', async () => {
     btn.disabled = true;
+    deepBtn.disabled = true;
     progress.hidden = false;
     progress.textContent = 'Propagating candidates… 0%';
     results.innerHTML = '';
@@ -378,6 +381,42 @@ function mountConjunctionSection(
       progress.textContent = 'Detection failed — see console.';
     } finally {
       btn.disabled = false;
+      deepBtn.disabled = false;
+    }
+  });
+
+  // Phase 11.4: exhaustive screen via the analytic time filter — no MOID cap, so
+  // it recovers the real approaches the bounded screen misses.
+  deepBtn.addEventListener('click', async () => {
+    btn.disabled = true;
+    deepBtn.disabled = true;
+    progress.hidden = false;
+    progress.textContent = 'Deep screening (analytic time filter)… 0%';
+    results.innerHTML = '';
+    const windowH = Number(windowSel.value);
+    const secondaryKm = Number(threshSel.value);
+    try {
+      const { runDeepScreen } = await import('./deepscreen');
+      const res = await runDeepScreen(catalog, sieve.shells, { windowH, secondaryKm }, (f) => {
+        progress.textContent = `Deep screening (analytic time filter)… ${Math.round(f * 100)}%`;
+      });
+      progress.hidden = true;
+      const report = buildConjReport(res);
+      const lead = document.createElement('p');
+      lead.className = 'risk-note';
+      lead.style.marginTop = '0';
+      lead.innerHTML =
+        `Exhaustive screen of all ${(res.candidateCount * (res.candidateCount - 1) / 2).toLocaleString()} ` +
+        `candidate pairs via the analytic time filter; ${res.flagged.toLocaleString()} survived to a fine ` +
+        `SGP4 check.`;
+      results.replaceChildren(lead, report);
+      opts.onConjunctions?.(res.approaches);
+    } catch (err) {
+      console.error(err);
+      progress.textContent = 'Deep screen failed — see console.';
+    } finally {
+      btn.disabled = false;
+      deepBtn.disabled = false;
     }
   });
 }

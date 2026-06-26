@@ -72,14 +72,22 @@ function argOfLat(p: Phasing, ux: number, uy: number, uz: number): number {
   );
 }
 
-/** Smallest |t_A − t_B| (s) of A and B being at the same mutual node in [0, window]. */
-export function nodeTimeMinDt(a: Phasing, b: Phasing, windowS: number): number {
+export interface NodeCoincidence {
+  /** Smallest |t_A − t_B| (s) of A and B at the same mutual node in [0, window]. */
+  dt: number;
+  /** Midpoint time (s into the window) of that closest coincidence — seeds the
+   *  fine SGP4 search. */
+  tMid: number;
+}
+
+/** Best node coincidence of A and B within [0, window] (gap + seed time). */
+export function nodeTimeBest(a: Phasing, b: Phasing, windowS: number): NodeCoincidence {
   // Mutual node line û = n̂_A × n̂_B.
   let ux = a.ny * b.nz - a.nz * b.ny;
   let uy = a.nz * b.nx - a.nx * b.nz;
   let uz = a.nx * b.ny - a.ny * b.nx;
   const un = Math.sqrt(ux * ux + uy * uy + uz * uz);
-  if (un < 1e-6) return 0; // coplanar: no node line, treat as always coincident
+  if (un < 1e-6) return { dt: 0, tMid: 0 }; // coplanar: no node line
   ux /= un; uy /= un; uz /= un;
 
   const uA = argOfLat(a, ux, uy, uz);
@@ -88,6 +96,7 @@ export function nodeTimeMinDt(a: Phasing, b: Phasing, windowS: number): number {
   const TB = TWO_PI / b.nMean;
 
   let best = Infinity;
+  let bestMid = 0;
   // The conjunction is at +û (both at +û) or −û (both at −û).
   for (const side of [0, Math.PI]) {
     const tA = crossingTimes(uA + side, a.u0, a.nMean, TA, windowS);
@@ -95,11 +104,19 @@ export function nodeTimeMinDt(a: Phasing, b: Phasing, windowS: number): number {
     for (const x of tA) {
       for (const y of tB) {
         const d = Math.abs(x - y);
-        if (d < best) best = d;
+        if (d < best) {
+          best = d;
+          bestMid = (x + y) / 2;
+        }
       }
     }
   }
-  return best;
+  return { dt: best, tMid: bestMid };
+}
+
+/** Convenience: just the smallest node-coincidence gap (s). */
+export function nodeTimeMinDt(a: Phasing, b: Phasing, windowS: number): number {
+  return nodeTimeBest(a, b, windowS).dt;
 }
 
 /** Times in [0, window] when argument of latitude reaches uNode (mod 2π). */

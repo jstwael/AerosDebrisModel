@@ -175,7 +175,33 @@ export async function runConjunctions(
     onProgress,
   );
 
-  // Resolve to catalog objects and sort by miss distance.
+  return assembleConjResult(catalog, indexMap, found, {
+    screened: total,
+    t0Ms,
+    windowS,
+    primaryKm,
+    secondaryKm,
+    displayGateKm,
+    elapsedMs: performance.now() - t0,
+  });
+}
+
+/** Turn raw per-pair records into the sorted, summarised report data. Shared by
+ *  the bounded conjunction screen (10.4) and the exhaustive deep screen (11.4). */
+export function assembleConjResult(
+  catalog: CatalogObject[],
+  indexMap: number[],
+  found: { a: number; b: number; distKm: number; tMs: number; altKm: number; ex: number; ey: number; ez: number }[],
+  meta: {
+    screened: number;
+    t0Ms: number;
+    windowS: number;
+    primaryKm: number;
+    secondaryKm: number;
+    displayGateKm: number;
+    elapsedMs: number;
+  },
+): ConjResultData {
   const approaches: Approach[] = found
     .map((r) => {
       const A = catalog[indexMap[r.a]];
@@ -186,7 +212,7 @@ export async function runConjunctions(
         bName: B.name,
         bNorad: B.noradId,
         distKm: r.distKm,
-        tHours: (r.tMs - t0Ms) / 3600000,
+        tHours: (r.tMs - meta.t0Ms) / 3600000,
         altKm: r.altKm,
         ex: r.ex,
         ey: r.ey,
@@ -195,11 +221,11 @@ export async function runConjunctions(
     })
     .sort((p, q) => p.distKm - q.distKm);
 
-  const underPrimary = approaches.filter((a) => a.distKm < primaryKm).length;
-  const underSecondary = approaches.filter((a) => a.distKm < secondaryKm).length;
+  const underPrimary = approaches.filter((a) => a.distKm < meta.primaryKm).length;
+  const underSecondary = approaches.filter((a) => a.distKm < meta.secondaryKm).length;
 
   // Which 50 km shells the closest approaches (< secondary, else all) sit in.
-  const forShells = underSecondary > 0 ? approaches.filter((a) => a.distKm < secondaryKm) : approaches;
+  const forShells = underSecondary > 0 ? approaches.filter((a) => a.distKm < meta.secondaryKm) : approaches;
   const shellCounts = new Map<number, number>();
   for (const a of forShells) {
     const shell = Math.floor(a.altKm / 50) * 50;
@@ -211,15 +237,15 @@ export async function runConjunctions(
     .slice(0, 3);
 
   return {
-    screened: total,
-    windowH: windowS / 3600,
-    primaryKm,
-    secondaryKm,
-    displayGateKm,
+    screened: meta.screened,
+    windowH: meta.windowS / 3600,
+    primaryKm: meta.primaryKm,
+    secondaryKm: meta.secondaryKm,
+    displayGateKm: meta.displayGateKm,
     underPrimary,
     underSecondary,
     approaches,
-    elapsedMs: performance.now() - t0,
+    elapsedMs: meta.elapsedMs,
     hotShells,
   };
 }
