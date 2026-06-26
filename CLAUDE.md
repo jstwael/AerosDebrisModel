@@ -126,6 +126,30 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
+> **Current phase: 11 — Accuracy (roadmap 11.1–11.6; 11.1 complete).** A phased
+> effort to move the model from "illustrative" to "physically rigorous +
+> validated." Order: 11.1 validation baseline ✓ · 11.2 residence-time spatial
+> density · 11.3 Kessler flux rate + SATCAT RCS sizes · 11.4 exhaustive
+> conjunction screening (analytic time filter) · 11.5 probability of collision
+> (covariance/Pc) · 11.6 propagation/data currency + final re-validation.
+>
+> **Validation baseline (11.1):** new `src/validation.ts`, opt-in via `?validate`
+> (dynamic import, dev overlay + progress). Three self-contained checks:
+> (1) **Propagation** — ISS through the OMM/`json2satrec` path vs the independent
+> TLE path: **Δ≈4.7 km** (small enough to confirm the frame/GMST is correct — a
+> frame bug is ~1000s of km; the residual is the two element sets' epoch
+> difference, which motivates 11.6). (2) **TCA search** — the adaptive scan's
+> closest approaches vs a dense 0.02 s ground truth: **0.0 m** error (the per-pair
+> miss distances are accurate). (3) **Completeness/recall** — exhaustive truth
+> over all pairs of a random 500-object subset (~125k pairs, sharded via the new
+> exported `screenPairs`), classified by each pair's MOID. Headline finding: of
+> ~50 true <5 km approaches in 24 h, the sieve **stores ~90%** (since MOID ≤ the
+> true miss, so almost all pass dStore=6 km) but the deployed 5000-pair **cap**
+> fine-screens only those with **MOID ≤ ~3 m** → **~0% recall**. The bottleneck
+> is the cap, not the geometry — exactly what 11.4 (cheap exhaustive screening)
+> lifts. Refactors: `screenPairs` extracted from `runConjunctions`; `objectGeom`
+> + `pairMoidKm` extracted/exported from `sieve.ts` (worker keeps its inline copy).
+>
 > **Current phase: 10 — Collision Risk Analysis (10.1–10.5 complete).** The
 > Risk panel is the full Method-1 + Method-2 pipeline. Update as we progress.
 >

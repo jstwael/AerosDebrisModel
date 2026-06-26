@@ -329,7 +329,28 @@ async function init(): Promise<void> {
   // Runs after the first position tick so it doesn't delay the globe appearing.
   void pool
     .sampleVelocities(Cesium.JulianDate.toDate(start))
-    .then((vel) => risk.setKinetic(vel))
+    .then(async (vel) => {
+      risk.setKinetic(vel);
+      // Phase 11.1: opt-in accuracy validation suite (?validate).
+      if (new URLSearchParams(location.search).has('validate')) {
+        const { runValidation, buildValidationReport } = await import('./validation');
+        const prog = document.createElement('div');
+        prog.id = 'validation-progress';
+        prog.textContent = 'Validating…';
+        document.body.appendChild(prog);
+        try {
+          const report = await runValidation(catalog, vel, (stage, f) => {
+            prog.textContent = `Validating — ${stage} ${Math.round(f * 100)}%`;
+          });
+          prog.remove();
+          document.body.appendChild(buildValidationReport(report));
+          console.log('[validation]', report);
+        } catch (e) {
+          prog.textContent = 'Validation failed — see console.';
+          console.error(e);
+        }
+      }
+    })
     .catch(console.error);
 
   // ISS accuracy check vs. a live tracker (external API) — opt-in via

@@ -53,28 +53,29 @@ export interface ConjOptions {
   secondaryKm?: number;
 }
 
-/** Fine-screen the closest candidate pairs from a sieve result for conjunctions. */
-export async function runConjunctions(
-  catalog: CatalogObject[],
-  sieve: SieveResultData,
-  opts: ConjOptions = {},
-  onProgress?: (fraction: number) => void,
-): Promise<ConjResultData> {
-  const maxPairs = opts.maxPairs ?? DEFAULT_MAX_PAIRS;
-  const t0Ms = opts.t0Ms ?? Date.now();
-  const windowS = (opts.windowH ?? DEFAULT_WINDOW_H) * 3600;
-  const secondaryKm = opts.secondaryKm ?? DEFAULT_SECONDARY_KM;
-  const primaryKm = secondaryKm / 5;
-  // Show enough context around the flag threshold to populate the report.
-  const displayGateKm = Math.max(50, secondaryKm * 20);
-  const t0 = performance.now();
-  if (import.meta.env.DEV) {
-    (globalThis as unknown as { __convT0: number }).__convT0 = t0Ms;
-  }
+export interface ScreenParams {
+  t0Ms: number;
+  windowS: number;
+  primaryKm: number;
+  secondaryKm: number;
+  displayGateKm: number;
+}
 
-  const total = Math.min(maxPairs, sieve.pairs.length / 2);
-  const pairs = sieve.pairs.subarray(0, total * 2);
-  const { indexMap } = sieve;
+/**
+ * Worker-sharded SGP4 close-approach search over an arbitrary set of pairs
+ * (candidate-local indices into `indexMap`). Returns the raw per-pair closest
+ * approaches found (within the display gate). Shared by `runConjunctions` and
+ * the validation harness (which feeds it an exhaustive all-pairs set).
+ */
+export async function screenPairs(
+  catalog: CatalogObject[],
+  indexMap: number[],
+  pairs: Int32Array,
+  params: ScreenParams,
+  onProgress?: (fraction: number) => void,
+): Promise<ConjRecord[]> {
+  const total = pairs.length / 2;
+  if (total === 0) return [];
 
   const workerCount = Math.min(PropagatorPool.defaultWorkerCount(), Math.max(1, total));
   const workers: Worker[] = [];
@@ -82,8 +83,7 @@ export async function runConjunctions(
     workers.push(new Worker(new URL('./conjunction.worker.ts', import.meta.url), { type: 'module' }));
   }
 
-  // Init each worker with the candidate OMMs (indexed by candidate-local index,
-  // matching the pair indices).
+  // Init each worker with the candidate OMMs (indexed to match the pair indices).
   const records = indexMap.map((ci) => catalog[ci].omm);
   await Promise.all(
     workers.map(
@@ -117,20 +117,8 @@ export async function runConjunctions(
       if (next < ranges.length) {
         const [s, e] = ranges[next++];
         active++;
-        // Copy this chunk's pairs into its own buffer to transfer it.
-        const chunk = pairs.slice(s * 2, e * 2);
-        w.postMessage(
-          {
-            type: 'screen',
-            pairs: chunk,
-            t0Ms,
-            windowS,
-            primaryKm,
-            secondaryKm,
-            displayGateKm,
-          },
-          [chunk.buffer],
-        );
+        const chunk = pairs.slice(s * 2, e * 2); // own buffer so it can transfer
+        w.postMessage({ type: 'screen', pairs: chunk, ...params }, [chunk.buffer]);
       } else if (active === 0) {
         resolve();
       }
@@ -153,6 +141,39 @@ export async function runConjunctions(
   });
 
   workers.forEach((w) => w.terminate());
+  return found;
+}
+
+/** Fine-screen the closest candidate pairs from a sieve result for conjunctions. */
+export async function runConjunctions(
+  catalog: CatalogObject[],
+  sieve: SieveResultData,
+  opts: ConjOptions = {},
+  onProgress?: (fraction: number) => void,
+): Promise<ConjResultData> {
+  const maxPairs = opts.maxPairs ?? DEFAULT_MAX_PAIRS;
+  const t0Ms = opts.t0Ms ?? Date.now();
+  const windowS = (opts.windowH ?? DEFAULT_WINDOW_H) * 3600;
+  const secondaryKm = opts.secondaryKm ?? DEFAULT_SECONDARY_KM;
+  const primaryKm = secondaryKm / 5;
+  // Show enough context around the flag threshold to populate the report.
+  const displayGateKm = Math.max(50, secondaryKm * 20);
+  const t0 = performance.now();
+  if (import.meta.env.DEV) {
+    (globalThis as unknown as { __convT0: number }).__convT0 = t0Ms;
+  }
+
+  const total = Math.min(maxPairs, sieve.pairs.length / 2);
+  const pairs = sieve.pairs.subarray(0, total * 2);
+  const { indexMap } = sieve;
+
+  const found = await screenPairs(
+    catalog,
+    indexMap,
+    pairs,
+    { t0Ms, windowS, primaryKm, secondaryKm, displayGateKm },
+    onProgress,
+  );
 
   // Resolve to catalog objects and sort by miss distance.
   const approaches: Approach[] = found
