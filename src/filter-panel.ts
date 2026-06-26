@@ -87,7 +87,7 @@ export function buildFilterPanel(
     <div class="filter-section">
       <div class="filter-section-title">Named debris events</div>
       <label class="filter-row">
-        <input type="checkbox" data-highlight checked>
+        <input type="checkbox" data-highlight>
         <span class="filter-label">Highlight on globe</span>
       </label>
       ${eventRows}
@@ -98,9 +98,7 @@ export function buildFilterPanel(
     propagated with SGP4 from Space-Track OMM data.</p>
   `;
   // Mounting is handled by the dock (buildDock appends the panel element).
-
-  // default highlight on
-  state.highlight = true;
+  // Named-event highlight is OFF by default (checkbox unchecked above).
 
   el.querySelectorAll<HTMLInputElement>('input[data-type]').forEach((box) => {
     box.addEventListener('change', () => {
@@ -138,9 +136,9 @@ export function buildFilterPanel(
 
   const countEl = el.querySelector('#visible-count')!;
 
-  // Apply the initial state once (e.g. highlight defaults on). Deferred to a
-  // microtask so the caller's `const panel = buildFilterPanel(...)` has been
-  // assigned before onChange (which may reference the returned panel) runs.
+  // Apply the initial state once. Deferred to a microtask so the caller's
+  // `const panel = buildFilterPanel(...)` has been assigned before onChange
+  // (which may reference the returned panel) runs.
   queueMicrotask(() => cb.onChange(state));
 
   return {
