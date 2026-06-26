@@ -126,8 +126,18 @@ moving on. If it's off, the bug is almost always the GMST/frame conversion.
 9. Deploy as a static site + write README (data source, OMM/SGP4 caveat,
    "illustrative not operational" disclaimer).
 
-> **Current phase: 10 — Collision Risk Analysis (10.1–10.4 complete; 10.5
-> optional next).** Update as we progress.
+> **Current phase: 10 — Collision Risk Analysis (10.1–10.5 complete).** The
+> Risk panel is the full Method-1 + Method-2 pipeline. Update as we progress.
+>
+> **Risk panel controls (10.5):** the Risk panel already stacks density →
+> kinetic → sieve → conjunctions in one dock panel; 10.5 adds the three named
+> controls as `<select>`s (`.risk-controls`): **Shells** (Top 2/3/4, default 3)
+> in the sieve section — read at sieve-run from `ranked.slice(0,N)`; **Window**
+> (12/24/48 h) and **Flag under** (5/10/25 km) in the conjunction section.
+> `runConjunctions` gained `ConjOptions { windowH, secondaryKm, maxPairs, t0Ms }`
+> (primary = secondary/5, displayGate = max(50, secondary·20)); the worker
+> already took these per-message. Verified end-to-end with Top 2 / 12 h / 25 km
+> (heading "12 h window", "3 under 25 km (1 under 5 km)", 500 km gate, 1.5 s).
 >
 > **Fine close-approach detection (10.4):** new `conjunction.worker.ts` +
 > `conjunction.ts`. Takes the sieve's closest-MOID **crossing** pairs and runs

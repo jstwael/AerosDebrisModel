@@ -11,11 +11,8 @@ import type { ConjRecord, ConjResponse } from './conjunction.worker';
 
 /** Default cap on pairs fine-screened (the geometrically closest), for speed. */
 const DEFAULT_MAX_PAIRS = 5000;
-const WINDOW_S = 24 * 3600;
-const PRIMARY_KM = 1;
-const SECONDARY_KM = 5;
-/** Report a pair's closest approach only if it gets within this (km). */
-const DISPLAY_GATE_KM = 100;
+const DEFAULT_WINDOW_H = 24;
+const DEFAULT_SECONDARY_KM = 5;
 
 export interface Approach {
   aName: string;
@@ -47,15 +44,29 @@ export interface ConjResultData {
   hotShells: { altInner: number; count: number }[];
 }
 
+export interface ConjOptions {
+  maxPairs?: number;
+  t0Ms?: number;
+  /** Screening window length (hours). */
+  windowH?: number;
+  /** Secondary (flag) threshold in km; primary is one fifth of it. */
+  secondaryKm?: number;
+}
+
 /** Fine-screen the closest candidate pairs from a sieve result for conjunctions. */
 export async function runConjunctions(
   catalog: CatalogObject[],
   sieve: SieveResultData,
-  opts: { maxPairs?: number; t0Ms?: number } = {},
+  opts: ConjOptions = {},
   onProgress?: (fraction: number) => void,
 ): Promise<ConjResultData> {
   const maxPairs = opts.maxPairs ?? DEFAULT_MAX_PAIRS;
   const t0Ms = opts.t0Ms ?? Date.now();
+  const windowS = (opts.windowH ?? DEFAULT_WINDOW_H) * 3600;
+  const secondaryKm = opts.secondaryKm ?? DEFAULT_SECONDARY_KM;
+  const primaryKm = secondaryKm / 5;
+  // Show enough context around the flag threshold to populate the report.
+  const displayGateKm = Math.max(50, secondaryKm * 20);
   const t0 = performance.now();
   if (import.meta.env.DEV) {
     (globalThis as unknown as { __convT0: number }).__convT0 = t0Ms;
@@ -113,10 +124,10 @@ export async function runConjunctions(
             type: 'screen',
             pairs: chunk,
             t0Ms,
-            windowS: WINDOW_S,
-            primaryKm: PRIMARY_KM,
-            secondaryKm: SECONDARY_KM,
-            displayGateKm: DISPLAY_GATE_KM,
+            windowS,
+            primaryKm,
+            secondaryKm,
+            displayGateKm,
           },
           [chunk.buffer],
         );
@@ -163,11 +174,11 @@ export async function runConjunctions(
     })
     .sort((p, q) => p.distKm - q.distKm);
 
-  const underPrimary = approaches.filter((a) => a.distKm < PRIMARY_KM).length;
-  const underSecondary = approaches.filter((a) => a.distKm < SECONDARY_KM).length;
+  const underPrimary = approaches.filter((a) => a.distKm < primaryKm).length;
+  const underSecondary = approaches.filter((a) => a.distKm < secondaryKm).length;
 
   // Which 50 km shells the closest approaches (< secondary, else all) sit in.
-  const forShells = underSecondary > 0 ? approaches.filter((a) => a.distKm < SECONDARY_KM) : approaches;
+  const forShells = underSecondary > 0 ? approaches.filter((a) => a.distKm < secondaryKm) : approaches;
   const shellCounts = new Map<number, number>();
   for (const a of forShells) {
     const shell = Math.floor(a.altKm / 50) * 50;
@@ -180,10 +191,10 @@ export async function runConjunctions(
 
   return {
     screened: total,
-    windowH: WINDOW_S / 3600,
-    primaryKm: PRIMARY_KM,
-    secondaryKm: SECONDARY_KM,
-    displayGateKm: DISPLAY_GATE_KM,
+    windowH: windowS / 3600,
+    primaryKm,
+    secondaryKm,
+    displayGateKm,
     underPrimary,
     underSecondary,
     approaches,

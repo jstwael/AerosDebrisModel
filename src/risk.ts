@@ -272,27 +272,46 @@ function mountConjunctionSection(
 ): void {
   container.innerHTML = `
     <p class="risk-sieve-lead">
-      Fine-screen the closest crossing pairs with an adaptive SGP4 search over a
-      24 h window to find their actual closest approach, flagging any under
-      5 km (and 1 km). Sub-5 km events are rare, so a bounded sample is screened
-      for browser speed; the closest approaches found are listed and pinned on
-      the globe.
+      Fine-screen the closest crossing pairs with an adaptive SGP4 search to find
+      their actual closest approach, flagging any under the threshold (and one
+      fifth of it). Sub-5 km events are rare, so a bounded sample is screened for
+      browser speed; the closest approaches found are listed and pinned on the globe.
     </p>
-    <button class="risk-btn" type="button">Detect close approaches (24 h)</button>
+    <div class="risk-controls">
+      <label>Window
+        <select class="ctl-window">
+          <option value="12">12 h</option>
+          <option value="24" selected>24 h</option>
+          <option value="48">48 h</option>
+        </select>
+      </label>
+      <label>Flag under
+        <select class="ctl-thresh">
+          <option value="5" selected>5 km</option>
+          <option value="10">10 km</option>
+          <option value="25">25 km</option>
+        </select>
+      </label>
+    </div>
+    <button class="risk-btn" type="button">Detect close approaches</button>
     <p class="risk-progress" hidden></p>
     <div class="risk-results"></div>`;
 
   const btn = container.querySelector('.risk-btn') as HTMLButtonElement;
   const progress = container.querySelector('.risk-progress') as HTMLElement;
   const results = container.querySelector('.risk-results') as HTMLElement;
+  const windowSel = container.querySelector('.ctl-window') as HTMLSelectElement;
+  const threshSel = container.querySelector('.ctl-thresh') as HTMLSelectElement;
 
   btn.addEventListener('click', async () => {
     btn.disabled = true;
     progress.hidden = false;
     progress.textContent = 'Propagating candidates… 0%';
     results.innerHTML = '';
+    const windowH = Number(windowSel.value);
+    const secondaryKm = Number(threshSel.value);
     try {
-      const res = await runConjunctions(catalog, sieve, {}, (f) => {
+      const res = await runConjunctions(catalog, sieve, { windowH, secondaryKm }, (f) => {
         progress.textContent = `Propagating candidates… ${Math.round(f * 100)}%`;
       });
       progress.hidden = true;
@@ -315,21 +334,28 @@ function mountSieveSection(
   api: RiskPanel,
   opts: RiskPanelOptions,
 ): void {
-  const top = ranked.slice(0, 3).map((s) => ({
-    index: s.index,
-    altInner: s.altInner,
-    altOuter: s.altOuter,
-  }));
-  const label = top.map((s) => `${s.altInner}–${s.altOuter} km`).join(', ');
+  // Up to 4 shells are offered; the default is the top 3 from 10.2's ranking.
+  const maxShells = Math.min(4, ranked.length);
+  const shellOf = (s: ShellRisk) => ({ index: s.index, altInner: s.altInner, altOuter: s.altOuter });
 
   slot.innerHTML = `
     <section class="chart">
       <h3>Candidate sieve <span class="hist-unit">Phase 10.3</span></h3>
       <p class="risk-sieve-lead">
-        Screen the top ${top.length} shells (${label}) for object pairs whose
-        orbits can ever come close, using two cheap geometric filters
-        (perigee/apogee overlap, then orbit-path MOID) in Web Workers.
+        Screen the top risk shells for object pairs whose orbits can ever come
+        close, using two cheap geometric filters (perigee/apogee overlap, then
+        orbit-path MOID) in Web Workers.
       </p>
+      <div class="risk-controls">
+        <label>Shells
+          <select class="ctl-shells">
+            ${[2, 3, 4]
+              .filter((n) => n <= maxShells)
+              .map((n) => `<option value="${n}"${n === 3 ? ' selected' : ''}>Top ${n}</option>`)
+              .join('')}
+          </select>
+        </label>
+      </div>
       <button class="risk-btn" type="button">Run candidate sieve</button>
       <p class="risk-progress" hidden></p>
       <div class="risk-results"></div>
@@ -340,6 +366,7 @@ function mountSieveSection(
   const progress = slot.querySelector('.risk-progress') as HTMLElement;
   const results = slot.querySelector('.risk-results') as HTMLElement;
   const conj = slot.querySelector('.risk-conj') as HTMLElement;
+  const shellsSel = slot.querySelector('.ctl-shells') as HTMLSelectElement;
 
   btn.addEventListener('click', async () => {
     btn.disabled = true;
@@ -347,6 +374,7 @@ function mountSieveSection(
     progress.textContent = 'Screening… 0%';
     results.innerHTML = '';
     conj.innerHTML = '';
+    const top = ranked.slice(0, Number(shellsSel.value)).map(shellOf);
     try {
       const res = await runSieve(catalog, top, {}, (f) => {
         progress.textContent = `Screening… ${Math.round(f * 100)}%`;
