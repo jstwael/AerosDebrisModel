@@ -16,9 +16,12 @@ dist-ssr
 scripts/spacetrack.local.json
 .env
 
-# Space-Track full catalog data — private per Space-Track ToS, keep local only
-public/data/catalog.json
+# Space-Track fetch metadata (not used by the app)
 public/data/catalog.meta.json
+# NOTE: public/data/catalog.json (the full Space-Track set) is committed so the
+# public deploy shows the complete ~31.7k catalog. Space-Track's ToS restricts
+# bulk redistribution — remove this file + re-add the ignore to stay strictly
+# compliant (the app then falls back to the redistributable catalog.public.json).
 
 # Editor directories and files
 .vscode/*

@@ -59,13 +59,15 @@ catalog numbers that TLE can't represent), joined against the CelesTrak
 
 The app loads the catalog from two possible files, in order:
 
-1. **`public/data/catalog.json`** — the full **Space-Track** set (~31.7k objects)
-   used in development. **Gitignored** (Space-Track ToS forbids redistribution),
-   so it is never committed.
+1. **`public/data/catalog.json`** — the full **Space-Track** set (~31.7k objects:
+   payloads, rocket bodies, and all tracked debris). Committed so the deploy shows
+   the complete catalog. ⚠️ **Space-Track's ToS restricts bulk redistribution** —
+   if that matters for your fork, delete this file and re-add the ignore in
+   `.gitignore`; the app then falls back to (2).
 2. **`public/data/catalog.public.json`** — a **redistributable CelesTrak** set
    (~19k objects: active payloads incl. the mega-constellations + the four named
-   debris clouds). **Committed**, so public deploys work out of the box. The app
-   falls back to this automatically when `catalog.json` is absent.
+   debris clouds, but little general debris/rocket-body coverage, which CelesTrak
+   doesn't publish for free). The app falls back to this when `catalog.json` is absent.
 
 The four named-event TLE files in `public/data/*.txt` are committed (public).
 
@@ -110,10 +112,9 @@ Cesium assets). Deploy `dist/` to any static host (Vercel / Netlify /
 GitHub Pages). On **Vercel** the framework auto-detects as Vite; the included
 `vercel.json` pins the build command and output directory.
 
-> **Deploy + data:** the committed `catalog.public.json` (CelesTrak) ships with
-> the repo, so a host building from this repo deploys a **working, populated**
-> site automatically — no extra data step. Locally, if you've also fetched the
-> Space-Track `catalog.json`, the app prefers that richer set.
+> **Deploy + data:** the full `catalog.json` (~31.7k) is committed, so a host
+> building from this repo deploys a **working, fully-populated** site
+> automatically. (`catalog.public.json` remains the redistributable fallback.)
 
 ## Accuracy & methodology notes
 
