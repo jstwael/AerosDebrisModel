@@ -57,28 +57,29 @@ Orbital elements are **OMM JSON** (not TLE — the full catalog includes 6+ digi
 catalog numbers that TLE can't represent), joined against the CelesTrak
 **SATCAT** for object type / country / launch / operational status.
 
-> ⚠️ **The full catalog is not committed to this repo.** `public/data/catalog.json`
-> is gitignored: the development set is sourced from **Space-Track**, whose ToS
-> forbids redistribution. The four named-event TLE files in `public/data/*.txt`
-> are committed (CelesTrak / public).
->
-> **You must provide `public/data/catalog.json` before the app shows any
-> objects** — locally and for any deploy. See below.
+The app loads the catalog from two possible files, in order:
 
-### Generating the catalog
+1. **`public/data/catalog.json`** — the full **Space-Track** set (~31.7k objects)
+   used in development. **Gitignored** (Space-Track ToS forbids redistribution),
+   so it is never committed.
+2. **`public/data/catalog.public.json`** — a **redistributable CelesTrak** set
+   (~19k objects: active payloads incl. the mega-constellations + the four named
+   debris clouds). **Committed**, so public deploys work out of the box. The app
+   falls back to this automatically when `catalog.json` is absent.
 
-`scripts/fetch-catalog.js` fetches the catalog once and writes
-`public/data/catalog.json`. It uses Space-Track credentials kept in a gitignored
-`scripts/spacetrack.local.json` (copy `scripts/spacetrack.local.json.example`).
-Run it once:
+The four named-event TLE files in `public/data/*.txt` are committed (public).
+
+### Generating the catalogs
 
 ```bash
+# Dev set (Space-Track) -> public/data/catalog.json  (gitignored)
+#   needs scripts/spacetrack.local.json (copy spacetrack.local.json.example)
 node scripts/fetch-catalog.js
-```
 
-For a **public deployment**, regenerate the catalog from the redistributable
-**CelesTrak GP** set (`gp.php?GROUP=...&FORMAT=JSON`) instead of Space-Track, and
-commit/upload the resulting `catalog.json` (with attribution to CelesTrak).
+# Public set (CelesTrak) -> public/data/catalog.public.json  (committed)
+#   no credentials; CelesTrak GP elements + SATCAT metadata, attribution required
+node scripts/fetch-catalog-celestrak.js
+```
 
 ---
 
@@ -109,10 +110,10 @@ Cesium assets). Deploy `dist/` to any static host (Vercel / Netlify /
 GitHub Pages). On **Vercel** the framework auto-detects as Vite; the included
 `vercel.json` pins the build command and output directory.
 
-> **Deploy + data:** because `catalog.json` is gitignored, a host that builds
-> from this repo produces a site with **no debris data** (the globe loads but is
-> empty). To ship a working deploy, commit a redistributable CelesTrak-sourced
-> `catalog.json` (or upload it to the host's `dist/data/`).
+> **Deploy + data:** the committed `catalog.public.json` (CelesTrak) ships with
+> the repo, so a host building from this repo deploys a **working, populated**
+> site automatically — no extra data step. Locally, if you've also fetched the
+> Space-Track `catalog.json`, the app prefers that richer set.
 
 ## Accuracy & methodology notes
 

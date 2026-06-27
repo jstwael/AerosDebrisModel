@@ -168,12 +168,32 @@ export function toCatalogObject(omm: OmmRecord): CatalogObject {
   };
 }
 
-/** Fetch and parse the full catalog (local, gitignored file from Space-Track). */
+/** Fetch a path only if it returns real JSON (guards against a host's SPA
+ *  fallback serving index.html with a 200 for a missing file). */
+async function tryFetchCatalog(path: string): Promise<OmmRecord[] | null> {
+  try {
+    const res = await fetch(path);
+    if (!res.ok) return null;
+    if (!(res.headers.get('content-type') ?? '').includes('json')) return null;
+    return (await res.json()) as OmmRecord[];
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Fetch and parse the full catalog. Prefers the local (gitignored, Space-Track)
+ * `catalog.json`; falls back to the committed, redistributable CelesTrak set
+ * (`catalog.public.json`, built by scripts/fetch-catalog-celestrak.js) when the
+ * former is absent — e.g. on a public deploy that builds from the repo.
+ */
 export async function loadCatalog(
   path = '/data/catalog.json',
 ): Promise<CatalogObject[]> {
-  const res = await fetch(path);
-  if (!res.ok) throw new Error(`Failed to load catalog: ${path} (${res.status})`);
-  const raw = (await res.json()) as OmmRecord[];
+  let raw = await tryFetchCatalog(path);
+  if (!raw && path === '/data/catalog.json') {
+    raw = await tryFetchCatalog('/data/catalog.public.json');
+  }
+  if (!raw) throw new Error(`Failed to load catalog (no catalog.json or catalog.public.json)`);
   return raw.map(toCatalogObject);
 }
